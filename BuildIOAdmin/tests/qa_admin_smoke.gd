@@ -26,6 +26,7 @@ func _run() -> void:
 	game.call("_show_admin_login")
 	var pin_input := game.get("_overlay").find_child("AdminPinInput", true, false) as LineEdit
 	_check("admin login masks the access code", pin_input != null and pin_input.secret)
+	_check("admin PIN field explicitly allows touch keyboard", pin_input != null and pin_input.virtual_keyboard_enabled and pin_input.virtual_keyboard_show_on_focus and pin_input.editable)
 	game.call("_verify_admin_pin", "WRONG-CODE")
 	_check("wrong code does not unlock admin tools", not bool(game.get("_admin_authenticated")))
 	game.call("_verify_admin_pin", ADMIN_PIN)

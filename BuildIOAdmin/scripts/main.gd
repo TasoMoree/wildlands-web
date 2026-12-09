@@ -1100,6 +1100,12 @@ func _show_admin_login() -> void:
 	pin_input.name = "AdminPinInput"
 	pin_input.placeholder_text = "ADMIN ACCESS CODE"
 	pin_input.secret = true
+	pin_input.editable = true
+	pin_input.focus_mode = Control.FOCUS_ALL
+	pin_input.mouse_filter = Control.MOUSE_FILTER_STOP
+	pin_input.virtual_keyboard_enabled = true
+	pin_input.virtual_keyboard_show_on_focus = true
+	pin_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
 	pin_input.max_length = 24
 	pin_input.custom_minimum_size = Vector2(0, 48)
 	pin_input.add_theme_font_size_override("font_size", 18)
