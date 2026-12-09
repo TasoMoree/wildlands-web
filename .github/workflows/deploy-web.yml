@@ -60,6 +60,20 @@ jobs:
           grep -q 'config/version="0.6.3"' "$GITHUB_WORKSPACE/Wildlands_Godot_Native/project.godot"
           test -s "$GITHUB_WORKSPACE/Wildlands_Godot_Native/assets/sprites/player_adventurer.png"
 
+      - name: Add five landmarks and child-friendly exploration (0.6.4)
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            "https://3d7a4a36-773d-48eb-b496-6fad24cce1f6.sandbox.floot.app/_cdn/static/wildlands-landmarks-0.6.4.zip" \
+            -o "$RUNNER_TEMP/wildlands-landmarks-0.6.4.zip"
+          unzip -q "$RUNNER_TEMP/wildlands-landmarks-0.6.4.zip" -d "$RUNNER_TEMP/wildlands-landmarks"
+          LANDMARK_DIR="$RUNNER_TEMP/wildlands-landmarks/assets/sprites"
+          test "$(find "$LANDMARK_DIR" -maxdepth 1 -type f -name 'wildlands_064_*.png' | wc -l)" -eq 5
+          cp -a "$LANDMARK_DIR/." "$GITHUB_WORKSPACE/Wildlands_Godot_Native/assets/sprites/"
+          python3 "$GITHUB_WORKSPACE/overrides/apply_world_expansion.py" "$GITHUB_WORKSPACE/Wildlands_Godot_Native"
+          grep -q 'config/version="0.6.4"' "$GITHUB_WORKSPACE/Wildlands_Godot_Native/project.godot"
+
       - name: Install Wildlands QA tests and release notes
         shell: bash
         run: |
@@ -102,7 +116,7 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --editor --path Wildlands_Godot_Native --quit
 
-      - name: Run gameplay QA smoke tests
+      - name: Run gameplay and child-friendly exploration QA checks
         run: |
           "$GODOT_BIN" --headless --path Wildlands_Godot_Native --script res://tests/qa_smoke.gd
 
@@ -110,15 +124,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p public
-          "$GODOT_BIN" --headless --path Wildlands_Godot_Native --export-release "Web" "$GITHUB_WORKSPACE/public/wildlands-v0-6-3.html"
-          test -s public/wildlands-v0-6-3.html
-          test -s public/wildlands-v0-6-3.js
-          test -s public/wildlands-v0-6-3.wasm
-          test -s public/wildlands-v0-6-3.pck
-          mv public/wildlands-v0-6-3.html public/index.html
-          grep -q "wildlands-v0-6-3.wasm" public/index.html
+          "$GODOT_BIN" --headless --path Wildlands_Godot_Native --export-release "Web" "$GITHUB_WORKSPACE/public/wildlands-v0-6-4.html"
+          test -s public/wildlands-v0-6-4.html
+          test -s public/wildlands-v0-6-4.js
+          test -s public/wildlands-v0-6-4.wasm
+          test -s public/wildlands-v0-6-4.pck
+          mv public/wildlands-v0-6-4.html public/index.html
+          grep -q "wildlands-v0-6-4.wasm" public/index.html
           echo "Versioned Web export assets:"
-          ls -lh public/index.html public/wildlands-v0-6-3.js public/wildlands-v0-6-3.wasm public/wildlands-v0-6-3.pck
+          ls -lh public/index.html public/wildlands-v0-6-4.js public/wildlands-v0-6-4.wasm public/wildlands-v0-6-4.pck
 
       - name: Upload uniquely named Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -143,7 +157,7 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --location --retry 8 --retry-delay 5 --retry-connrefused "$SITE_URL" -o "$RUNNER_TEMP/live-index.html"
           grep -qi "<canvas" "$RUNNER_TEMP/live-index.html"
-          grep -q "wildlands-v0-6-3.wasm" "$RUNNER_TEMP/live-index.html"
-          curl --fail --silent --show-error --head "${SITE_URL%/}/wildlands-v0-6-3.wasm"
-          curl --fail --silent --show-error --head "${SITE_URL%/}/wildlands-v0-6-3.pck"
+          grep -q "wildlands-v0-6-4.wasm" "$RUNNER_TEMP/live-index.html"
+          curl --fail --silent --show-error --head "${SITE_URL%/}/wildlands-v0-6-4.wasm"
+          curl --fail --silent --show-error --head "${SITE_URL%/}/wildlands-v0-6-4.pck"
           echo "Live Safari build verified at $SITE_URL"

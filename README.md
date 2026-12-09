@@ -1,37 +1,36 @@
 # MUPZO STUDIOS — WILDLANDS
 
-Mobile-first 2D exploration and survival adventure built with **Godot 4.7.2**.
+**Wildlands 0.6.4 Prototype** is a child-friendly, mobile-first 2D fantasy exploration adventure built with Godot 4.7.2.
 
-## Play in Safari
+## Play the prototype in Safari
 
 **https://tasomoree.github.io/wildlands-web/**
 
-Open the link in Safari on iPhone, tap **Pokračovat**, and play in portrait mode. The game is a real Godot Web export, not a canvas mock-up.
+Open the link in Safari on iPhone, tap **Pokračovat**, and play in portrait mode. This is a real Godot Web export.
 
-## Current release — 0.6.3
+## What's in 0.6.4
 
-The build starts from the native Godot 0.6.1 project, applies the tested 0.6.2 gameplay/mobile fixes, then installs the coordinated 0.6.3 illustrated sprite set before importing, testing and exporting with Godot 4.7.2.
+- Five connected fantasy biomes, each with its own illustrated landmark: an ancient oak, crystal cave, mountain watchtower, ice shrine and fire altar.
+- Five persistent discoveries. Explore each unlocked region, interact with its landmark and earn coins, gems, resources and XP.
+- A companion dog joins the first-time explorer as a discovery reward.
+- Friendly wildlife encounters replace hunting. Animals retreat or pause for a greeting, offer a small gift and never damage the player.
+- Denser forest, crystal, mountain, ice and volcanic dressing: flower patches, ferns, mushrooms, fallen logs, snow drifts and ember clusters.
+- Gentle ambient effects in the forest and mountain regions, plus the existing ice, crystal and volcanic effects.
+- A new journal quest for meeting wildlife and a five-landmark explorer challenge.
+- Existing progression remains: crafting, camp upgrades, inventory, quests, five bosses, maps, character skins and save data.
 
-### 0.6.3 art pass
+## Child-friendly choices
 
-- Replaced the previous animal, NPC, boss and camp artwork with one cohesive hand-drawn storybook fantasy set.
-- Added a dedicated player adventurer sprite so the playable character no longer reuses the ranger NPC art.
-- Tuned sprite proportions for the compact mobile world view.
-- Kept the existing map, biomes, world progression, combat, camp, inventory, quests and touch controls.
+- No blood, gore or animal hunting.
+- Wildlife does not attack the player.
+- Boss encounters remain cartoon fantasy challenges with clear health indicators and a safe camp.
+- The first discovery unlocks a friendly dog companion.
+- Rewards come from exploration, helping and collecting.
 
-### Gameplay and Safari fixes retained from 0.6.2
+## Build and verification
 
-- 20-second spawn protection after entering the world.
-- Permanent camp safe zone with wolf repulsion and boss attack prevention.
-- Safari page-scroll and gesture lock while using the joystick.
-- Larger prewarm/culling margins for nearby world objects.
-- Boss HUD only appears at close range.
-- Frame-rate-independent camera smoothing.
+The GitHub Actions pipeline downloads the native Godot source, applies the mobile safety fixes, installs the unified illustrated art set and five new landmark sprites, runs headless gameplay QA, exports a single-threaded Web build and deploys GitHub Pages.
 
-## Build and QA
-
-GitHub Actions downloads the native Godot source and the pinned art pack, applies the gameplay and art mappings, imports the project with Godot 4.7.2, runs the headless QA smoke tests, exports a single-threaded Web build, deploys GitHub Pages and checks the published HTML/WASM/PCK endpoints.
-
-The automated tests cover the core world data, wildlife, protected zones, boss combat and required sprite files. A physical iPhone test is still useful for touch feel, orientation changes, long-session performance and save/restore.
+The 0.6.4 QA suite checks discovery persistence, one-time rewards, companion unlock, friendly wildlife, wolf retreat behavior, safe camp behavior, required art assets and the project version. A real iPhone touch and performance check is still recommended before calling the game a final release.
 
 © MUPZO STUDIOS
