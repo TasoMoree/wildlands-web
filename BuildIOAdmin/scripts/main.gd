@@ -1237,6 +1237,7 @@ func _show_pause_menu() -> void:
 	var content := _create_overlay_content("PAUZA", detail)
 	_add_overlay_button(content, "POKRAČOVAT VE HŘE", Callable(self, "_resume_match"))
 	_add_overlay_button(content, "NASTAVENÍ", Callable(self, "_show_settings_menu").bind(true))
+	_add_overlay_button(content, "ADMIN MAP SELECT · 7 MAP", Callable(self, "_open_admin_panel"))
 	_add_overlay_button(content, "UKONČIT ZÁVOD", Callable(self, "_leave_match_to_menu"))
 
 func _resume_match() -> void:

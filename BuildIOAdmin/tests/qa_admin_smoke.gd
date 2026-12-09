@@ -34,6 +34,19 @@ func _run() -> void:
 	_check("admin can grant test credits", int(game.get("_credits")) >= 1000)
 	game.call("_admin_launch_level", 7)
 	_check("admin can start map seven directly", int(game.get("_current_level")) == 7 and bool(game.get("_match_active")))
+	game.call("_show_pause_menu")
+	_check("admin pause menu freezes active match", bool(game.get("_match_paused")) and not bool(game.get("_joystick").visible))
+	var pause_buttons: Array[Node] = game.get("_overlay").find_children("*", "Button", true, false)
+	var has_admin_map_select := false
+	for node in pause_buttons:
+		var button := node as Button
+		if button != null and button.text == "ADMIN MAP SELECT · 7 MAP":
+			has_admin_map_select = true
+	_check("admin pause menu exposes direct map selector", has_admin_map_select)
+	game.call("_open_admin_panel")
+	_check("admin map selector keeps match paused while choosing", bool(game.get("_match_paused")) and bool(game.get("_admin_authenticated")))
+	game.call("_admin_launch_level", 3)
+	_check("admin can jump from pause directly into map three", int(game.get("_current_level")) == 3 and bool(game.get("_match_active")) and not bool(game.get("_match_paused")))
 	game.call("_leave_match_to_menu")
 	game.call("_admin_reset_progress")
 	_check("admin reset clears only test progression", int(game.get("_current_level")) == 1 and int(game.get("_unlocked_level")) == 1 and int(game.get("_rebirths")) == 0 and int(game.get("_credits")) == 0)
