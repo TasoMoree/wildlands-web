@@ -96,14 +96,17 @@ jobs:
           echo "Web export assets:"
           ls -lh public/index.html public/index.js public/index.wasm public/index.pck
 
-      - name: Upload Pages artifact
+      - name: Upload uniquely named Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          name: wildlands-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: public
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: wildlands-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Verify published Web app responds
         shell: bash
