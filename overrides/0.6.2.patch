@@ -128,6 +128,7 @@
  
  func _update_dog(delta: float) -> void:
  	if not bool(save_data.get("dog_unlocked", false)):
+ 		return
 @@ -380,6 +446,8 @@
  	player_position = Vector2(float(position_data.get("x", START_POSITION.x)), float(position_data.get("y", START_POSITION.y)))
  	player_position.x = clampf(player_position.x, 35.0, WORLD_SIZE.x - 35.0)
