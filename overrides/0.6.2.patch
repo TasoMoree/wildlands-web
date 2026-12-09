@@ -1,0 +1,315 @@
+--- a/scripts/game_state.gd
++++ b/scripts/game_state.gd
+@@ -7,6 +7,8 @@
+ const WORLD_SIZE := Vector2(2600.0, 1740.0)
+ const START_POSITION := Vector2(360.0, 440.0)
+ const CAMP_POSITION := Vector2(430.0, 555.0)
++const SAFE_CAMP_RADIUS := 270.0
++const SPAWN_PROTECTION_SECONDS := 20.0
+ const GEM_RENAME_COST := 2000
+ const GEM_RAINBOW_COST := 5000
+ const InventoryStacksScript = preload("res://scripts/inventory_stacks.gd")
+@@ -144,6 +146,8 @@
+ var _wildlife_rng := RandomNumberGenerator.new()
+ var _wolf_attack_cooldown := 0.0
+ var _tutorial_check_timer := 0.0
++var _spawn_protection_left := 0.0
++var _has_started_current_run := false
+ 
+ func _ready() -> void:
+ 	_load_game()
+@@ -154,6 +158,8 @@
+ 
+ func _process(delta: float) -> void:
+ 	_world_time += delta
++	if world_enabled and _spawn_protection_left > 0.0:
++		_spawn_protection_left = maxf(0.0, _spawn_protection_left - delta)
+ 	_update_resource_respawns(delta)
+ 	_update_wildlife(delta)
+ 	_tutorial_check_timer += delta
+@@ -195,6 +201,10 @@
+ 			notify("Dorazil jsi do %s. Navigace vypnuta." % destination["name"])
+ 
+ func _update_boss_ai(delta: float) -> void:
++	if is_player_protected():
++		boss_windup = 0.0
++		_boss_attack_cooldown = maxf(_boss_attack_cooldown, 0.8)
++		return
+ 	_boss_attack_cooldown -= delta
+ 	if boss_windup > 0.0:
+ 		boss_windup = maxf(0.0, boss_windup - delta)
+@@ -287,6 +297,13 @@
+ 			var options: Array = biome_kinds[biome_index]
+ 			var kind := str(options[_wildlife_rng.randi_range(0, options.size() - 1)])
+ 			var definition: Dictionary = ANIMAL_TYPES[kind]
++			if kind == "wolf" and p.distance_to(CAMP_POSITION) < SAFE_CAMP_RADIUS + 150.0:
++				var away := (p - CAMP_POSITION).normalized()
++				if away.length_squared() < 0.01:
++					away = Vector2.RIGHT.rotated(_wildlife_rng.randf_range(0.0, TAU))
++				p = CAMP_POSITION + away * (SAFE_CAMP_RADIUS + 170.0 + _wildlife_rng.randf_range(0.0, 120.0))
++				p.x = clampf(p.x, 40.0, WORLD_SIZE.x - 40.0)
++				p.y = clampf(p.y, 40.0, WORLD_SIZE.y - 40.0)
+ 			wildlife.append({
+ 				"id": animal_id,
+ 				"kind": kind,
+@@ -321,11 +338,12 @@
+ 		var kind := str(animal["kind"])
+ 		var distance := position.distance_to(player_position)
+ 		var speed := float(ANIMAL_TYPES[kind]["speed"])
+-		if kind == "wolf" and world_enabled and distance < 245.0:
++		var player_protected := is_player_protected()
++		if kind == "wolf" and world_enabled and not player_protected and distance < 220.0:
+ 			direction = (player_position - position).normalized()
+ 			position += direction * speed * 0.74 * delta
+ 			animal["attack_left"] = maxf(0.0, float(animal.get("attack_left", 0.0)) - delta)
+-			if distance < 38.0 and float(animal["attack_left"]) <= 0.0 and _wolf_attack_cooldown <= 0.0:
++			if distance < 42.0 and float(animal["attack_left"]) <= 0.0 and _wolf_attack_cooldown <= 0.0 and not is_player_protected():
+ 				var armor := int(save_data.get("upgrades", {}).get("armor", 0))
+ 				var damage := maxi(3, 8 - armor * 2)
+ 				save_data["hp"] = maxi(0, int(save_data.get("hp", 100)) - damage)
+@@ -338,6 +356,12 @@
+ 					notify("Vlci tě zahnali. Probral ses zpátky v táboře.")
+ 				else:
+ 					notify("Vlk tě kousl za %d životů!" % damage)
++		elif kind == "wolf" and world_enabled and player_protected and position.distance_to(CAMP_POSITION) < SAFE_CAMP_RADIUS + 155.0:
++			var away_from_camp := (position - CAMP_POSITION).normalized()
++			if away_from_camp.length_squared() < 0.01:
++				away_from_camp = Vector2.RIGHT
++			direction = away_from_camp
++			position += direction * speed * 0.55 * delta
+ 		elif world_enabled and kind != "wolf" and distance < 175.0:
+ 			direction = (position - player_position).normalized()
+ 			position += direction * speed * delta
+@@ -355,6 +379,48 @@
+ 	if changed:
+ 		state_changed.emit()
+ 
++func is_player_in_safe_zone() -> bool:
++	return player_position.distance_to(CAMP_POSITION) <= SAFE_CAMP_RADIUS
++
++func is_player_protected() -> bool:
++	return _spawn_protection_left > 0.0 or is_player_in_safe_zone()
++
++func spawn_protection_seconds() -> int:
++	return int(ceil(_spawn_protection_left))
++
++func begin_exploration() -> void:
++	world_enabled = true
++	movement_vector = Vector2.ZERO
++	sprint_pressed = false
++	boss_windup = 0.0
++	_boss_attack_cooldown = 1.5
++	_wolf_attack_cooldown = 1.2
++	if not _has_started_current_run:
++		_spawn_protection_left = SPAWN_PROTECTION_SECONDS
++		_push_predators_away_from_player(360.0)
++		_has_started_current_run = true
++		state_changed.emit()
++		notify("Ochrana při vstupu aktivní · 20 sekund bez útoků.")
++
++func _push_predators_away_from_player(minimum_distance: float) -> void:
++	for i in range(wildlife.size()):
++		var animal: Dictionary = wildlife[i]
++		if str(animal.get("kind", "")) != "wolf" or not bool(animal.get("alive", true)):
++			continue
++		var position: Vector2 = animal.get("position", player_position + Vector2.RIGHT * minimum_distance)
++		var distance := position.distance_to(player_position)
++		if distance < minimum_distance:
++			var away := (position - player_position).normalized()
++			if away.length_squared() < 0.01:
++				away = Vector2.RIGHT.rotated(_wildlife_rng.randf_range(0.0, TAU))
++			position = player_position + away * minimum_distance
++			position.x = clampf(position.x, 45.0, WORLD_SIZE.x - 45.0)
++			position.y = clampf(position.y, 45.0, WORLD_SIZE.y - 45.0)
++			animal["position"] = position
++			animal["direction"] = away
++			animal["attack_left"] = maxf(1.5, float(animal.get("attack_left", 0.0)))
++		wildlife[i] = animal
+ 
+ func _update_dog(delta: float) -> void:
+ 	if not bool(save_data.get("dog_unlocked", false)):
+@@ -380,6 +446,8 @@
+ 	player_position = Vector2(float(position_data.get("x", START_POSITION.x)), float(position_data.get("y", START_POSITION.y)))
+ 	player_position.x = clampf(player_position.x, 35.0, WORLD_SIZE.x - 35.0)
+ 	player_position.y = clampf(player_position.y, 35.0, WORLD_SIZE.y - 35.0)
++	if int(save_data.get("hp", 100)) <= 0:
++		save_data["hp"] = maxi(40, int(float(max_hp()) * 0.5))
+ 
+ func _merge_save(parsed: Dictionary) -> void:
+ 	var incoming: Dictionary = parsed.duplicate(true)
+@@ -475,6 +543,10 @@
+ 	movement_vector = Vector2.ZERO
+ 	route_id = ""
+ 	boss_windup = 0.0
++	_spawn_protection_left = SPAWN_PROTECTION_SECONDS
++	_has_started_current_run = false
++	_boss_attack_cooldown = 1.5
++	_wolf_attack_cooldown = 1.2
+ 	_build_resource_nodes()
+ 	_build_wildlife()
+ 	save_game()
+--- a/scripts/main.gd
++++ b/scripts/main.gd
+@@ -29,6 +29,7 @@
+ var _menu_content: VBoxContainer
+ 
+ func _ready() -> void:
++	_lock_web_page_scrolling()
+ 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ 	mouse_filter = Control.MOUSE_FILTER_STOP
+ 	_build_layout()
+@@ -44,6 +45,33 @@
+ 		_refresh_clock = 0.0
+ 		_refresh_hud()
+ 
++func _lock_web_page_scrolling() -> void:
++	if not OS.has_feature("web"):
++		return
++	var js_lock_script := """
++(() => {
++  const html = document.documentElement;
++  const body = document.body;
++  for (const el of [html, body]) {
++    el.style.margin = '0';
++    el.style.padding = '0';
++    el.style.width = '100%';
++    el.style.height = '100%';
++    el.style.overflow = 'hidden';
++    el.style.overscrollBehavior = 'none';
++    el.style.touchAction = 'none';
++  }
++  body.style.position = 'fixed';
++  body.style.inset = '0';
++  const stopPageGesture = (event) => { if (event.cancelable) event.preventDefault(); };
++  document.addEventListener('touchmove', stopPageGesture, { passive: false });
++  for (const eventName of ['gesturestart', 'gesturechange', 'gestureend']) {
++    document.addEventListener(eventName, stopPageGesture, { passive: false });
++  }
++})();
++"""
++	JavaScriptBridge.eval(js_lock_script)
++
+ func _notification(what: int) -> void:
+ 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+ 		GameState.save_game()
+@@ -161,7 +189,10 @@
+ 	if is_instance_valid(_menu_overlay):
+ 		_menu_overlay.queue_free()
+ 		_menu_overlay = null
+-	GameState.world_enabled = _active_tab == "world"
++	if _active_tab == "world":
++		GameState.begin_exploration()
++	else:
++		GameState.world_enabled = false
+ 	GameState.save_data["menu_seen"] = true
+ 	GameState.save_game()
+ 	_refresh_everything()
+--- a/scripts/world_view.gd
++++ b/scripts/world_view.gd
+@@ -42,7 +42,8 @@
+ 	target.x = clampf(target.x, 0.0, maxf(0.0, GameState.WORLD_SIZE.x - size.x))
+ 	target.y = clampf(target.y, 0.0, maxf(0.0, GameState.WORLD_SIZE.y - size.y))
+ 	var smoothing := bool(GameState.save_data.get("settings", {}).get("camera_smoothing", true))
+-	camera_position = camera_position.lerp(target, 0.13) if smoothing else target
++	var camera_blend := 1.0 - exp(-10.0 * delta)
++	camera_position = camera_position.lerp(target, camera_blend) if smoothing else target
+ 	queue_redraw()
+ 
+ func _build_landscape() -> void:
+@@ -90,6 +91,7 @@
+ 	_draw_paths()
+ 	_draw_terrain_details()
+ 	_draw_landscape()
++	_draw_safe_camp_zone()
+ 	_draw_camp()
+ 	_draw_village()
+ 	_draw_npcs()
+@@ -214,7 +216,8 @@
+ 		draw_line(Vector2(x,y), Vector2(x + 20.0, y + 9.0), Color(0.94,0.99,1.0,0.38), 1.5)
+ 
+ func _draw_landscape() -> void:
+-	var view_rect := Rect2(camera_position - Vector2(110,110), size + Vector2(220,220))
++	var prewarm_margin := Vector2(maxf(520.0, size.x * 0.85), maxf(620.0, size.y * 0.75))
++	var view_rect := Rect2(camera_position - prewarm_margin, size + prewarm_margin * 2.0)
+ 	for item in landscape:
+ 		var point := Vector2(float(item["x"]), float(item["y"]))
+ 		if not view_rect.has_point(point):
+@@ -289,6 +292,15 @@
+ 	draw_colored_polygon(PackedVector2Array([point+Vector2(-8,8)*scale,point+Vector2(-4,-13)*scale,point+Vector2(2,-26)*scale,point+Vector2(9,-10)*scale,point+Vector2(7,8)*scale]),Color(0.70,0.91,0.96,0.82))
+ 	draw_line(point+Vector2(2,-22)*scale,point+Vector2(2,4)*scale,Color(1.0,1.0,1.0,0.86),1.8*scale)
+ 
++func _draw_safe_camp_zone() -> void:
++	var center := GameState.CAMP_POSITION
++	var world_view_rect := Rect2(camera_position-Vector2(120,120),size+Vector2(240,240))
++	if not world_view_rect.has_point(center):
++		return
++	_draw_ellipse(center+Vector2(0,8),GameState.SAFE_CAMP_RADIUS,GameState.SAFE_CAMP_RADIUS*0.72,Color(0.25,0.68,0.42,0.035))
++	draw_arc(center,GameState.SAFE_CAMP_RADIUS,0.0,TAU,96,Color(0.45,0.82,0.56,0.30),2.2,true)
++	_draw_text(center+Vector2(-78,-GameState.SAFE_CAMP_RADIUS*0.72-10),"BEZPEČNÁ ZÓNA",10,Color(0.87,0.96,0.80,0.78),HORIZONTAL_ALIGNMENT_CENTER,156)
++
+ func _draw_camp() -> void:
+ 	var p := GameState.CAMP_POSITION
+ 	draw_ellipse_shadow(p + Vector2(7,28), 120.0, 40.0)
+@@ -337,15 +349,19 @@
+ 	_draw_text(center+Vector2(-71,139),"OSADA U STEZKY",12,Color("#fff1cf"),HORIZONTAL_ALIGNMENT_CENTER,142)
+ 
+ func _draw_npcs() -> void:
++	var view_rect := Rect2(camera_position-Vector2(size.x*0.75,size.y*0.75),size*2.5)
+ 	for npc in GameState.NPCS:
+ 		var p := Vector2(float(npc["x"]),float(npc["y"]))
++		if not view_rect.has_point(p):
++			continue
+ 		var sprite := str(npc["sprite"])
+ 		_draw_ellipse(p+Vector2(0,11),15,6,Color(0.12,0.17,0.13,0.25))
+ 		_draw_sprite(sprite,p+Vector2(0,-20),Vector2(55,83))
+ 		_draw_text(p+Vector2(-58,-69),str(npc["name"]),10,Color("#fff4d9"),HORIZONTAL_ALIGNMENT_CENTER,116)
+ 
+ func _draw_resources() -> void:
+-	var view_rect := Rect2(camera_position-Vector2(40,40),size+Vector2(80,80))
++	var resource_margin := Vector2(maxf(260.0, size.x * 0.45), maxf(300.0, size.y * 0.35))
++	var view_rect := Rect2(camera_position-resource_margin,size+resource_margin*2.0)
+ 	for node in GameState.resource_nodes:
+ 		if not bool(node.get("active",true)):
+ 			continue
+@@ -364,7 +380,8 @@
+ 		draw_arc(p,15.0,0,TAU,32,Color(1,1,1,0.12),1.2,true)
+ 
+ func _draw_wildlife() -> void:
+-	var view_rect := Rect2(camera_position-Vector2(70,80),size+Vector2(140,160))
++	var wildlife_margin := Vector2(maxf(320.0, size.x * 0.5), maxf(360.0, size.y * 0.4))
++	var view_rect := Rect2(camera_position-wildlife_margin,size+wildlife_margin*2.0)
+ 	for animal in GameState.wildlife:
+ 		if not bool(animal.get("alive",true)):
+ 			continue
+@@ -456,15 +473,27 @@
+ 	draw_rect(Rect2(Vector2(size.x-210,12),Vector2(198,32)),Color(0.08,0.20,0.15,0.88),true)
+ 	draw_rect(Rect2(Vector2(size.x-210,12),Vector2(198,32)),Color(0.78,0.84,0.66,0.28),false,1.0)
+ 	_draw_text(Vector2(size.x-200,33),"ZBRAŇ: %s · %d DMG" % [GameState.weapon_name(),GameState.get_weapon_damage()],10,Color("#fff2d5"))
+-	var boss := GameState.get_nearby_boss(300.0)
+-	if not boss.is_empty():
+-		var width := minf(size.x-30.0,340.0)
++	var protection_left := GameState.spawn_protection_seconds()
++	if protection_left > 0:
++		var shield_width := minf(size.x-36.0,300.0)
++		var shield_x := (size.x-shield_width)*0.5
++		draw_rect(Rect2(Vector2(shield_x,58),Vector2(shield_width,38)),Color(0.06,0.22,0.15,0.94),true)
++		draw_rect(Rect2(Vector2(shield_x,58),Vector2(shield_width,38)),Color("#8cbf80"),false,1.0)
++		_draw_text(Vector2(shield_x+10,73),"OCHRANA PŘI VSTUPU · %ds" % protection_left,11,Color("#e9f4d8"),HORIZONTAL_ALIGNMENT_CENTER,shield_width-20)
++	elif GameState.is_player_in_safe_zone():
++		var shield_width := minf(size.x-36.0,260.0)
++		var shield_x := (size.x-shield_width)*0.5
++		draw_rect(Rect2(Vector2(shield_x,58),Vector2(shield_width,32)),Color(0.06,0.22,0.15,0.92),true)
++		_draw_text(Vector2(shield_x+8,78),"BEZPEČNÁ ZÓNA TÁBORA",11,Color("#dff0cf"),HORIZONTAL_ALIGNMENT_CENTER,shield_width-16)
++	var boss := GameState.get_nearby_boss(165.0)
++	if not boss.is_empty() and not GameState.is_player_protected():
++		var width := minf(size.x-30.0,300.0)
+ 		var x := (size.x-width)*0.5
+-		draw_rect(Rect2(Vector2(x,52),Vector2(width,42)),Color(0.08,0.14,0.12,0.90),true)
+-		_draw_text(Vector2(x+10,68),str(boss["name"]),12,Color("#fff1d7"))
++		draw_rect(Rect2(Vector2(x,104),Vector2(width,42)),Color(0.08,0.14,0.12,0.93),true)
++		_draw_text(Vector2(x+10,120),str(boss["name"]),12,Color("#fff1d7"))
+ 		var hp_ratio := clampf(float(boss["hp"])/float(boss["max_hp"]),0.0,1.0)
+-		draw_rect(Rect2(Vector2(x+10,76),Vector2(width-20,7)),Color("#493a36"),true)
+-		draw_rect(Rect2(Vector2(x+10,76),Vector2((width-20)*hp_ratio,7)),Color("#de6656"),true)
++		draw_rect(Rect2(Vector2(x+10,129),Vector2(width-20,7)),Color("#493a36"),true)
++		draw_rect(Rect2(Vector2(x+10,129),Vector2((width-20)*hp_ratio,7)),Color("#de6656"),true)
