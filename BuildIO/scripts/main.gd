@@ -9,6 +9,7 @@ const PICKUP_TARGET := 72
 const PLAYER_SPEED := 9.4
 const MAP_COUNT := 7
 const REBIRTH_WINS_REQUIRED := 5
+const MATCHES_PER_INTERSTITIAL := 3
 const PLAYER_PLOT := Vector3(-32.0, 0.0, 32.0)
 const PLOT_POSITIONS := [
 	Vector3(-32.0, 0.0, 32.0),
@@ -73,6 +74,9 @@ var _player_name_label: Label3D
 var _profile_name_input: LineEdit
 var _profile_menu_active := false
 var _player_boost_time := 0.0
+var _ad_blocks_boost_time := 0.0
+var _ad_speed_boost_time := 0.0
+var _matches_since_interstitial := 0
 var _chest_clock := 0.0
 var _boost_clock := 0.0
 var _next_chest_spawn := 22.0
@@ -89,6 +93,7 @@ var _credits_label: Label
 var _leaderboard_label: Label
 var _hint_label: Label
 var _toast_label: Label
+var _ad_boost_label: Label
 var _steal_button: Button
 var _steal_target_index := -1
 var _steal_cooldown := 0.0
@@ -192,6 +197,11 @@ func _upgrade_cost(stat_name: String) -> int:
 func _player_speed_multiplier() -> float:
 	return 1.0 + float(_upgrade_level("speed")) * 0.04
 
+func _player_current_speed() -> float:
+	var rewarded_multiplier := 2.0 if _ad_speed_boost_time > 0.0 else 1.0
+	var pickup_multiplier := 1.28 if _player_boost_time > 0.0 else 1.0
+	return PLAYER_SPEED * _player_speed_multiplier() * rewarded_multiplier * pickup_multiplier
+
 func _player_build_interval() -> float:
 	return maxf(0.30, 0.48 - float(_upgrade_level("build")) * 0.045)
 
@@ -229,6 +239,8 @@ func _process(delta: float) -> void:
 
 	_remaining_time = maxf(0.0, _remaining_time - delta)
 	_player_boost_time = maxf(0.0, _player_boost_time - delta)
+	_ad_blocks_boost_time = maxf(0.0, _ad_blocks_boost_time - delta)
+	_ad_speed_boost_time = maxf(0.0, _ad_speed_boost_time - delta)
 	_spawn_clock += delta
 	_chest_clock += delta
 	_boost_clock += delta
@@ -273,7 +285,7 @@ func _physics_process(_delta: float) -> void:
 	var movement := Vector3(input_vector.x, 0.0, input_vector.y)
 	if movement.length() > 1.0:
 		movement = movement.normalized()
-	var current_speed := PLAYER_SPEED * _player_speed_multiplier() * (1.28 if _player_boost_time > 0.0 else 1.0)
+	var current_speed := _player_current_speed()
 	_player.velocity = Vector3(movement.x * current_speed, 0.0, movement.z * current_speed)
 	if movement.length() > 0.08:
 		_player.rotation.y = atan2(-movement.x, -movement.z)
@@ -768,6 +780,18 @@ func _build_ui() -> void:
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ui_root.add_child(_toast_label)
 
+	_ad_boost_label = _label("", 13, Color("#ffe39a"))
+	_ad_boost_label.anchor_left = 0.22
+	_ad_boost_label.anchor_top = 1.0
+	_ad_boost_label.anchor_right = 0.78
+	_ad_boost_label.anchor_bottom = 1.0
+	_ad_boost_label.offset_top = -205
+	_ad_boost_label.offset_bottom = -176
+	_ad_boost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ad_boost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_ad_boost_label.visible = false
+	_ui_root.add_child(_ad_boost_label)
+
 	_steal_button = Button.new()
 	_steal_button.text = "KRÁST\nPŘIBLIŽ SE"
 	_steal_button.anchor_left = 1.0
@@ -856,6 +880,43 @@ func _show_main_menu() -> void:
 	_add_overlay_button(content, "HRÁT HRU", Callable(self, "_show_level_menu"))
 	_add_overlay_button(content, "POSTAVA A JMÉNO", Callable(self, "_show_profile_menu"))
 	_add_overlay_button(content, "UPGRADY ZA REBIRTHY", Callable(self, "_show_upgrade_menu"))
+	_add_overlay_button(content, "SHOP", Callable(self, "_show_shop_menu"))
+	_add_overlay_button(content, "BONUSY ZA REKLAMU", Callable(self, "_show_reward_menu"))
+
+func _show_shop_menu() -> void:
+	var content := _create_overlay_content("BUILD.IO SHOP", "REBIRTHY: %d\nVyber si balíček. Ceny doplníme až před mobilním vydáním." % _rebirths)
+	_add_overlay_button(content, "1 REBIRTH  ·  MALÝ BALÍČEK", Callable(self, "_show_purchase_notice").bind(1))
+	_add_overlay_button(content, "5 REBIRTHŮ  ·  STŘEDNÍ BALÍČEK", Callable(self, "_show_purchase_notice").bind(5))
+	_add_overlay_button(content, "15 REBIRTHŮ  ·  VELKÝ BALÍČEK", Callable(self, "_show_purchase_notice").bind(15))
+	var note := _label("UKÁZKA SHOPU · PLATBY ZATÍM NEJSOU ZAPOJENÉ", 13, Color("#8b6a36"))
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(note)
+	_add_overlay_button(content, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
+
+func _show_purchase_notice(rebirth_amount: int) -> void:
+	_show_overlay("NÁKUPY · DEMO", "Vybraný balíček: %d Rebirthů.\n\nV této ukázce nejsou připojené skutečné platby. Nic se nestrhne a Rebirthy se nepřidají. Při mobilním vydání se nákup bezpečně propojí s Google Play." % rebirth_amount, "ZPĚT DO SHOPU", Callable(self, "_show_shop_menu"))
+
+func _show_reward_menu() -> void:
+	var content := _create_overlay_content("BONUSY ZA REKLAMU", "V plné mobilní verzi si vybereš odměnu a po dokončení dobrovolné reklamy ji získáš.")
+	var note := _label("DEMO · SKUTEČNÁ REKLAMA SE ZATÍM NEPŘEHRÁVÁ", 13, Color("#8b6a36"))
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(note)
+	_add_overlay_button(content, "2× KOSTKY  ·  2 MINUTY", Callable(self, "_activate_ad_boost").bind("blocks"))
+	_add_overlay_button(content, "2× RYCHLOST  ·  1 MINUTA", Callable(self, "_activate_ad_boost").bind("speed"))
+	_add_overlay_button(content, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
+
+func _activate_ad_boost(boost_type: String) -> void:
+	match boost_type:
+		"blocks":
+			_ad_blocks_boost_time = maxf(_ad_blocks_boost_time, 120.0)
+			_toast("2× KOSTKY PŘIPRAVENY NA DALŠÍ ZÁVOD")
+		"speed":
+			_ad_speed_boost_time = maxf(_ad_speed_boost_time, 60.0)
+			_toast("2× RYCHLOST PŘIPRAVENA NA DALŠÍ ZÁVOD")
+		_:
+			return
+	_save_profile()
+	_show_main_menu()
 
 func _show_level_menu() -> void:
 	var content := _create_overlay_content("VÝBĚR MAPY", "Vyhrávej postupně nové mapy. Každá další má těžší soupeře.")
@@ -901,6 +962,20 @@ func _buy_upgrade(stat_name: String) -> void:
 	_apply_player_identity()
 	_toast("UPGRADE ZAKOUPEN!")
 	_show_upgrade_menu()
+
+func _should_show_interstitial() -> bool:
+	return _matches_since_interstitial >= MATCHES_PER_INTERSTITIAL
+
+func _on_results_continue() -> void:
+	if _should_show_interstitial():
+		_matches_since_interstitial = 0
+		_save_profile()
+		_show_demo_interstitial()
+	else:
+		_show_main_menu()
+
+func _show_demo_interstitial() -> void:
+	_show_overlay("REKLAMA · DEMO", "Po každém třetím dokončeném kole je tady přirozená reklamní pauza. V této webové ukázce vidíš pouze náhled reklamního prostoru — skutečné reklamní SDK zatím není připojené.", "POKRAČOVAT DO MENU", Callable(self, "_show_main_menu"))
 
 func _show_profile_menu() -> void:
 	if not _profile_menu_active:
@@ -1105,6 +1180,7 @@ func _finish_match() -> void:
 	if _game_over:
 		return
 	_game_over = true
+	_matches_since_interstitial += 1
 	_match_active = false
 	_joystick_direction = Vector2.ZERO
 	_joystick.visible = false
@@ -1147,7 +1223,7 @@ func _finish_match() -> void:
 	result_lines += "VÝSLEDKY\n"
 	for i in range(ranked.size()):
 		result_lines += "%d. %s  ·  %d bloků\n" % [i + 1, str(ranked[i]["name"]), int(ranked[i]["score"])]
-	_show_overlay("ZÁVOD DOKONČEN!", result_lines, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
+	_show_overlay("ZÁVOD DOKONČEN!", result_lines, "POKRAČOVAT", Callable(self, "_on_results_continue"))
 	_update_hud()
 
 func _build_pickups() -> void:
@@ -1298,12 +1374,13 @@ func _collect_for_player() -> void:
 				_player_boost_time = 5.5
 				_toast("ZRYCHLENÍ! +28 % NA 5,5 SEKUND")
 			else:
-				_carried_blocks += value
-				_last_pickup_value = value
+				var awarded_value := value * (2 if _ad_blocks_boost_time > 0.0 else 1)
+				_carried_blocks += awarded_value
+				_last_pickup_value = awarded_value
 				if item_type == "chest":
-					_toast("TRUHLA OTEVŘENA! +%d KOSTEK" % value)
+					_toast("TRUHLA OTEVŘENA! +%d KOSTEK" % awarded_value)
 				else:
-					_toast("+%d KOSTKY%s" % [value, " · ZLATÁ!" if bool(item["golden"]) else ""])
+					_toast("+%d KOSTKY%s" % [awarded_value, " · ZLATÁ!" if bool(item["golden"]) else ""])
 			node.queue_free()
 			_pickups.remove_at(i)
 			_update_hud()
@@ -1534,6 +1611,16 @@ func _update_hud() -> void:
 		var marker := "▶ " if bool(ranked[i].get("is_player", false)) else ""
 		lines += "%d. %s%s  %d\n" % [i + 1, marker, str(ranked[i]["name"]), int(ranked[i]["score"])]
 	_leaderboard_label.text = lines
+	if is_instance_valid(_ad_boost_label):
+		var boost_status := ""
+		if _ad_blocks_boost_time > 0.0:
+			boost_status = "2× KOSTKY " + Rules.seconds_to_clock(_ad_blocks_boost_time)
+		if _ad_speed_boost_time > 0.0:
+			if not boost_status.is_empty():
+				boost_status += "  •  "
+			boost_status += "2× RYCHLOST " + Rules.seconds_to_clock(_ad_speed_boost_time)
+		_ad_boost_label.text = boost_status
+		_ad_boost_label.visible = not boost_status.is_empty()
 	_update_steal_ui()
 
 func _toast(message: String) -> void:
@@ -1550,6 +1637,9 @@ func _save_profile() -> void:
 	file.set_value("profile", "current_level", _current_level)
 	file.set_value("profile", "rebirths", _rebirths)
 	file.set_value("profile", "wins_toward_rebirth", _wins_toward_rebirth)
+	file.set_value("profile", "matches_since_interstitial", _matches_since_interstitial)
+	file.set_value("profile", "ad_blocks_boost_time", _ad_blocks_boost_time)
+	file.set_value("profile", "ad_speed_boost_time", _ad_speed_boost_time)
 	file.set_value("profile", "upgrade_speed", _upgrade_level("speed"))
 	file.set_value("profile", "upgrade_build", _upgrade_level("build"))
 	file.set_value("profile", "upgrade_magnet", _upgrade_level("magnet"))
@@ -1565,6 +1655,9 @@ func _load_profile() -> void:
 		_unlocked_level = clampi(int(file.get_value("profile", "unlocked_level", 1)), 1, MAP_COUNT)
 		_current_level = clampi(int(file.get_value("profile", "current_level", 1)), 1, _unlocked_level)
 		_rebirths = maxi(0, int(file.get_value("profile", "rebirths", 0)))
+		_matches_since_interstitial = clampi(int(file.get_value("profile", "matches_since_interstitial", 0)), 0, MATCHES_PER_INTERSTITIAL)
+		_ad_blocks_boost_time = maxf(0.0, float(file.get_value("profile", "ad_blocks_boost_time", 0.0)))
+		_ad_speed_boost_time = maxf(0.0, float(file.get_value("profile", "ad_speed_boost_time", 0.0)))
 		_upgrade_levels = {
 			"speed":clampi(int(file.get_value("profile", "upgrade_speed", 0)), 0, 5),
 			"build":clampi(int(file.get_value("profile", "upgrade_build", 0)), 0, 4),
@@ -1588,6 +1681,9 @@ func _load_profile() -> void:
 		_unlocked_level = 1
 		_current_level = 1
 		_rebirths = 0
+		_matches_since_interstitial = 0
+		_ad_blocks_boost_time = 0.0
+		_ad_speed_boost_time = 0.0
 		_wins_toward_rebirth.clear()
 		_upgrade_levels = {"speed":0, "build":0, "magnet":0}
 
