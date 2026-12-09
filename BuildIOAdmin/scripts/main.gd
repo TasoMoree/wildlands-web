@@ -1101,7 +1101,7 @@ func _open_admin_panel() -> void:
 
 func _show_admin_panel() -> void:
 	if not _admin_authenticated:
-		_show_admin_login()
+		_open_admin_panel()
 		return
 	var detail := "ADMIN TEST MODE\\nODEMČENO: %d / %d MAP\\nREBIRTHY: %d   •   KREDITY: %d\\n\\nSpouštěj mapy přímo a nastav si testovací postup. Změny platí pouze v této kopii hry." % [_unlocked_level, MAP_COUNT, _rebirths, _credits]
 	var content := _create_overlay_content("ADMIN PANEL", detail)
