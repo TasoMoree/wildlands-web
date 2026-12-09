@@ -126,6 +126,9 @@ jobs:
           name: wildlands-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: public
 
+      - name: Allow Pages artifact metadata to propagate
+        run: sleep 10
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
