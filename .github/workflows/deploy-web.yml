@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/deploy-web.yml"
+      - "overrides/**"
 
 permissions:
   contents: read
@@ -23,10 +24,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout deployment workflow
+      - name: Checkout deployment workflow and fixes
         uses: actions/checkout@v4
 
-      - name: Download Wildlands Godot 0.6.1 source bundle
+      - name: Download Wildlands Godot source bundle
         shell: bash
         run: |
           set -euo pipefail
@@ -36,6 +37,15 @@ jobs:
           unzip -q "$RUNNER_TEMP/wildlands-source.zip" -d "$RUNNER_TEMP/wildlands-source"
           test -d "$RUNNER_TEMP/wildlands-source/MUPZO_Wildlands_Web_Preview/Wildlands_Godot_Native"
           cp -a "$RUNNER_TEMP/wildlands-source/MUPZO_Wildlands_Web_Preview/Wildlands_Godot_Native" "$GITHUB_WORKSPACE/Wildlands_Godot_Native"
+
+      - name: Apply Wildlands 0.6.2 gameplay and mobile fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch --batch --forward -p1 -d "$GITHUB_WORKSPACE/Wildlands_Godot_Native" < "$GITHUB_WORKSPACE/overrides/0.6.2.patch"
+          mkdir -p "$GITHUB_WORKSPACE/Wildlands_Godot_Native/tests" "$GITHUB_WORKSPACE/Wildlands_Godot_Native/docs"
+          cp "$GITHUB_WORKSPACE/overrides/tests/qa_smoke.gd" "$GITHUB_WORKSPACE/Wildlands_Godot_Native/tests/qa_smoke.gd"
+          cp "$GITHUB_WORKSPACE/overrides/docs/"*.md "$GITHUB_WORKSPACE/Wildlands_Godot_Native/docs/"
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -71,6 +81,10 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --editor --path Wildlands_Godot_Native --quit
 
+      - name: Run gameplay QA smoke tests
+        run: |
+          "$GODOT_BIN" --headless --path Wildlands_Godot_Native --script res://tests/qa_smoke.gd
+
       - name: Export mobile-friendly single-threaded Web build
         run: |
           mkdir -p public
@@ -79,6 +93,8 @@ jobs:
           test -s public/index.js
           test -s public/index.wasm
           test -s public/index.pck
+          echo "Web export assets:"
+          ls -lh public/index.html public/index.js public/index.wasm public/index.pck
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -88,3 +104,14 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify published Web app responds
+        shell: bash
+        env:
+          SITE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 8 --retry-delay 5 --retry-connrefused "$SITE_URL" -o "$RUNNER_TEMP/live-index.html"
+          grep -qi "<canvas" "$RUNNER_TEMP/live-index.html"
+          curl --fail --silent --show-error --head "${SITE_URL%/}/index.wasm"
+          echo "Live Safari build verified at $SITE_URL"
