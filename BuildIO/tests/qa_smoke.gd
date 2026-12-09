@@ -11,9 +11,9 @@ func _initialize() -> void:
 	watchdog = Timer.new()
 	watchdog.one_shot = true
 	watchdog.wait_time = 25.0
+	watchdog.autostart = true
 	root.add_child(watchdog)
 	watchdog.timeout.connect(_on_watchdog_timeout)
-	watchdog.start()
 	call_deferred("_run")
 
 func _on_watchdog_timeout() -> void:
@@ -72,7 +72,7 @@ func _run() -> void:
 
 	player = game.get("_player")
 	if is_instance_valid(player):
-		player.global_position = Vector3(-16.0, 0.0, 16.0)
+		player.global_position = Vector3(-32.0, 0.0, 32.0)
 	game.set("_carried_blocks", 2)
 	game.call("_update_player_building", 0.6)
 	_check("returning to plot automatically builds", int(game.get("_player_house").get("count", 0)) >= 3)
@@ -90,6 +90,18 @@ func _run() -> void:
 	game.call("_on_steal_pressed")
 	var stolen_bots: Array = game.get("_bots")
 	_check("player can steal up to two blocks from a nearby rival", int(game.get("_carried_blocks")) == 2 and int(stolen_bots[0]["carried"]) == 2)
+
+	var counter_thief: Dictionary = stolen_bots[0]
+	counter_thief["plot"] = player.global_position + Vector3(1.0, 0.0, 0.0)
+	counter_thief["returning"] = true
+	counter_thief["steal_clock"] = 0.0
+	counter_thief["build_clock"] = 0.0
+	stolen_bots[0] = counter_thief
+	game.set("_bots", stolen_bots)
+	game.set("_carried_blocks", 1)
+	game.call("_update_bots", 0.1)
+	var after_countersteal: Array = game.get("_bots")
+	_check("opponents can steal carried blocks from the player", int(game.get("_carried_blocks")) == 0 and int(after_countersteal[0]["carried"]) >= 3)
 
 	game.call("_finish_match")
 	_check("match ends cleanly", not bool(game.get("_match_active")))
