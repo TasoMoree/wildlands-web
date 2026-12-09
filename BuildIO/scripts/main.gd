@@ -1336,8 +1336,9 @@ func _nearest_pickup_index(from_position: Vector3) -> int:
 func _update_player_building(delta: float) -> void:
 	if _player.global_position.distance_to(PLAYER_PLOT) <= 5.25 and _carried_blocks > 0:
 		_player_build_clock += delta
-		while _player_build_clock >= 0.48 and _carried_blocks > 0:
-			_player_build_clock -= 0.48
+		var build_interval := _player_build_interval()
+		while _player_build_clock >= build_interval and _carried_blocks > 0:
+			_player_build_clock -= build_interval
 			_add_house_block(_player_house)
 			_carried_blocks -= 1
 	else:
@@ -1648,7 +1649,8 @@ func _add_cylinder(parent: Node3D, radius: float, height: float, point: Vector3,
 	return instance
 
 func _add_cone(parent: Node3D, radius: float, height: float, point: Vector3, material: Material) -> MeshInstance3D:
-	var mesh := ConeMesh.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.025
 	mesh.bottom_radius = radius
 	mesh.height = height
 	mesh.radial_segments = 12
