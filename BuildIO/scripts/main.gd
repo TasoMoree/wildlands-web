@@ -80,6 +80,10 @@ var _ad_speed_boost_time := 0.0
 var _pending_rewarded_boost := ""
 var _matches_since_interstitial := 0
 var _sound_enabled := true
+var _music_volume := 0.45
+var _sfx_volume := 0.55
+var _sound_settings_return_to_pause := false
+var _match_paused := false
 var _music_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_stream_cache: Dictionary = {}
@@ -101,6 +105,7 @@ var _leaderboard_label: Label
 var _hint_label: Label
 var _toast_label: Label
 var _ad_boost_label: Label
+var _pause_button: Button
 var _steal_button: Button
 var _steal_target_index := -1
 var _steal_cooldown := 0.0
@@ -238,6 +243,8 @@ func _notification(what: int) -> void:
 				player.stop()
 
 func _process(delta: float) -> void:
+	if _match_paused:
+		return
 	_clock += delta
 	if _steal_cooldown > 0.0:
 		_steal_cooldown = maxf(0.0, _steal_cooldown - delta)
@@ -281,7 +288,7 @@ func _process(delta: float) -> void:
 		_finish_match()
 
 func _physics_process(_delta: float) -> void:
-	if not _match_active or not is_instance_valid(_player):
+	if not _match_active or _match_paused or not is_instance_valid(_player):
 		return
 	var input_vector := _joystick_direction
 	var keyboard := Vector2.ZERO
@@ -744,6 +751,19 @@ func _build_ui() -> void:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		row.add_child(label)
 
+	_pause_button = Button.new()
+	_pause_button.text = "Ⅱ"
+	_pause_button.tooltip_text = "Pauza"
+	_pause_button.custom_minimum_size = Vector2(48, 48)
+	_pause_button.add_theme_font_size_override("font_size", 22)
+	_pause_button.add_theme_color_override("font_color", Color("#fff9e8"))
+	_pause_button.add_theme_stylebox_override("normal", _panel_style(Color("#d86a45"), Color("#f5d6aa")))
+	_pause_button.add_theme_stylebox_override("hover", _panel_style(Color("#e47c51"), Color("#ffffff")))
+	_pause_button.add_theme_stylebox_override("pressed", _panel_style(Color("#ae4e37"), Color("#ffffff")))
+	_pause_button.pressed.connect(_show_pause_menu)
+	_pause_button.visible = false
+	row.add_child(_pause_button)
+
 	var leaderboard_panel := PanelContainer.new()
 	leaderboard_panel.anchor_left = 1.0
 	leaderboard_panel.anchor_top = 0.0
@@ -829,6 +849,8 @@ func _build_ui() -> void:
 
 func _on_joystick_changed(value: Vector2) -> void:
 	_joystick_direction = value
+	if value.length() > 0.05:
+		_ensure_audio_started()
 
 func _show_start_overlay() -> void:
 	_show_main_menu()
@@ -887,35 +909,59 @@ func _add_overlay_button(content: VBoxContainer, button_text: String, action: Ca
 func _setup_audio() -> void:
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "BackgroundMusic"
-	_music_player.volume_db = -9.0
 	add_child(_music_player)
 	for i in range(4):
 		var player := AudioStreamPlayer.new()
 		player.name = "SoundEffectPlayer%d" % i
-		player.volume_db = -10.0
 		add_child(player)
 		_sfx_players.append(player)
+	_apply_audio_settings()
+
+func _apply_audio_settings() -> void:
+	if is_instance_valid(_music_player):
+		if not _sound_enabled or _music_volume <= 0.001:
+			_music_player.volume_db = -80.0
+			_music_player.stop()
+		else:
+			_music_player.volume_db = linear_to_db(_music_volume)
+	for player in _sfx_players:
+		if not is_instance_valid(player):
+			continue
+		player.volume_db = linear_to_db(_sfx_volume) if _sound_enabled and _sfx_volume > 0.001 else -80.0
+
+func _set_music_volume(value: float) -> void:
+	_music_volume = clampf(value / 100.0, 0.0, 1.0)
+	_apply_audio_settings()
+	if _music_volume > 0.001 and _sound_enabled:
+		_ensure_audio_started()
+	_save_profile()
+
+func _set_sfx_volume(value: float) -> void:
+	_sfx_volume = clampf(value / 100.0, 0.0, 1.0)
+	_apply_audio_settings()
+	_save_profile()
 
 func _toggle_sound() -> void:
 	_sound_enabled = not _sound_enabled
-	if not _sound_enabled:
-		if is_instance_valid(_music_player):
-			_music_player.stop()
-		for player in _sfx_players:
-			if is_instance_valid(player):
-				player.stop()
-	else:
+	_apply_audio_settings()
+	if _sound_enabled:
 		_ensure_audio_started()
 	_save_profile()
-	_show_main_menu()
+	_show_settings_menu(_sound_settings_return_to_pause)
 
 func _ensure_audio_started() -> void:
-	if not _sound_enabled or not is_instance_valid(_music_player):
+	if not _sound_enabled or _music_volume <= 0.001 or not is_instance_valid(_music_player):
 		return
 	if _music_player.stream == null:
 		_music_player.stream = _make_background_music_stream()
+	_music_player.volume_db = linear_to_db(_music_volume)
 	if not _music_player.playing:
 		_music_player.play()
+
+func _play_music_preview() -> void:
+	if is_instance_valid(_music_player):
+		_music_player.stop()
+	_ensure_audio_started()
 
 func _make_background_music_stream() -> AudioStreamWAV:
 	const sample_rate := 22050
@@ -938,16 +984,16 @@ func _make_background_music_stream() -> AudioStreamWAV:
 		var pad := 0.0
 		for note in chord:
 			var frequency := _midi_to_frequency(int(note))
-			pad += sin(TAU * frequency * time) * 0.013
-			pad += sin(TAU * frequency * 2.001 * time) * 0.002
+			pad += sin(TAU * frequency * time) * 0.040
+			pad += sin(TAU * frequency * 2.001 * time) * 0.006
 		var bass_frequency := _midi_to_frequency(int(chord[0]) - 12)
-		var bass := sin(TAU * bass_frequency * time) * 0.018
+		var bass := sin(TAU * bass_frequency * time) * 0.045
 		var melody_index := int(time / beat_seconds) % melody.size()
 		var note_age := fposmod(time, beat_seconds)
 		var melody_frequency := _midi_to_frequency(int(melody[melody_index]))
 		var pluck_envelope := exp(-note_age * 5.0) * clampf(note_age / 0.012, 0.0, 1.0)
-		var pluck := sin(TAU * melody_frequency * note_age) * pluck_envelope * 0.045
-		pluck += sin(TAU * melody_frequency * 2.0 * note_age) * pluck_envelope * 0.008
+		var pluck := sin(TAU * melody_frequency * note_age) * pluck_envelope * 0.105
+		pluck += sin(TAU * melody_frequency * 2.0 * note_age) * pluck_envelope * 0.020
 		var fade := minf(1.0, minf(time / 0.42, (duration - time) / 0.42))
 		var sample_value := clampf((pad + bass + pluck) * fade, -0.85, 0.85)
 		samples.encode_s16(frame * 2, int(round(sample_value * 32767.0)))
@@ -1002,7 +1048,7 @@ func _make_sfx_stream(sfx_name: String) -> AudioStreamWAV:
 			var frequency := _midi_to_frequency(int(event[0]))
 			var envelope := exp(-note_age * float(event[3])) * clampf(note_age / 0.008, 0.0, 1.0)
 			mixed += (sin(TAU * frequency * note_age) + sin(TAU * frequency * 2.0 * note_age) * 0.16) * float(event[2]) * envelope
-		samples.encode_s16(frame * 2, int(round(clampf(mixed, -0.85, 0.85) * 32767.0)))
+		samples.encode_s16(frame * 2, int(round(clampf(mixed * 1.9, -0.85, 0.85) * 32767.0)))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = sample_rate
@@ -1011,7 +1057,7 @@ func _make_sfx_stream(sfx_name: String) -> AudioStreamWAV:
 	return stream
 
 func _play_sfx(sfx_name: String) -> void:
-	if not _sound_enabled or _sfx_players.is_empty():
+	if not _sound_enabled or _sfx_volume <= 0.001 or _sfx_players.is_empty():
 		return
 	var stream: AudioStreamWAV
 	if _sfx_stream_cache.has(sfx_name):
@@ -1024,11 +1070,15 @@ func _play_sfx(sfx_name: String) -> void:
 	var player: AudioStreamPlayer = _sfx_players[_sfx_player_cursor]
 	_sfx_player_cursor = (_sfx_player_cursor + 1) % _sfx_players.size()
 	player.stream = stream
+	player.volume_db = linear_to_db(_sfx_volume)
 	player.play()
 
 func _show_main_menu() -> void:
 	_profile_menu_active = false
 	_match_active = false
+	_match_paused = false
+	if is_instance_valid(_pause_button):
+		_pause_button.visible = false
 	_joystick_direction = Vector2.ZERO
 	_joystick.visible = false
 	_hint_label.visible = false
@@ -1040,7 +1090,84 @@ func _show_main_menu() -> void:
 	_add_overlay_button(content, "UPGRADY ZA REBIRTHY", Callable(self, "_show_upgrade_menu"))
 	_add_overlay_button(content, "SHOP", Callable(self, "_show_shop_menu"))
 	_add_overlay_button(content, "BONUSY ZA REKLAMU", Callable(self, "_show_reward_menu"))
-	_add_overlay_button(content, "ZVUK: %s" % ("ZAPNUTO" if _sound_enabled else "VYPNUTO"), Callable(self, "_toggle_sound"))
+	_add_overlay_button(content, "NASTAVENÍ", Callable(self, "_show_settings_menu"))
+
+func _show_settings_menu(return_to_pause: bool = false) -> void:
+	_sound_settings_return_to_pause = return_to_pause
+	var content := _create_overlay_content("NASTAVENÍ", "Uprav si hlasitost hudby a zvukových efektů. Hudbu můžeš stáhnout až na nulu.")
+	_add_overlay_button(content, "VŠECHNY ZVUKY: %s" % ("ZAPNUTO" if _sound_enabled else "VYPNUTO"), Callable(self, "_toggle_sound"))
+	_add_audio_slider(content, "HUDBA", _music_volume * 100.0, Callable(self, "_set_music_volume"))
+	_add_audio_slider(content, "ZVUKOVÉ EFEKTY", _sfx_volume * 100.0, Callable(self, "_set_sfx_volume"))
+	_add_overlay_button(content, "PŘEHRÁT UKÁZKU HUDBY", Callable(self, "_play_music_preview"))
+	_add_overlay_button(content, "ZPĚT", Callable(self, "_back_from_settings"))
+
+func _add_audio_slider(content: VBoxContainer, title_text: String, initial_value: float, action: Callable) -> void:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	var title := _label(title_text, 14, Color("#31575a"))
+	title.custom_minimum_size = Vector2(120, 0)
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(title)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 100.0
+	slider.step = 5.0
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.custom_minimum_size = Vector2(130, 34)
+	var value_label := _label("%d%%" % int(round(initial_value)), 14, Color("#24474c"))
+	value_label.custom_minimum_size = Vector2(48, 0)
+	value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	line.add_child(slider)
+	line.add_child(value_label)
+	content.add_child(line)
+	slider.value = initial_value
+	slider.value_changed.connect(func(value: float) -> void:
+		value_label.text = "%d%%" % int(round(value))
+		action.call(value)
+	)
+
+func _back_from_settings() -> void:
+	_save_profile()
+	if _sound_settings_return_to_pause and _match_active:
+		_show_pause_menu()
+	else:
+		_show_main_menu()
+
+func _show_pause_menu() -> void:
+	if not _match_active or _game_over:
+		return
+	_match_paused = true
+	_joystick_direction = Vector2.ZERO
+	_joystick.visible = false
+	_hint_label.visible = false
+	_steal_button.visible = false
+	_pause_button.visible = false
+	var detail := "Závod je pozastavený. Čas, soupeři i kostky teď stojí.\n\nČAS: %s   •   KOSTKY: %d" % [Rules.seconds_to_clock(_remaining_time), _carried_blocks]
+	var content := _create_overlay_content("PAUZA", detail)
+	_add_overlay_button(content, "POKRAČOVAT VE HŘE", Callable(self, "_resume_match"))
+	_add_overlay_button(content, "NASTAVENÍ", Callable(self, "_show_settings_menu").bind(true))
+	_add_overlay_button(content, "UKONČIT ZÁVOD", Callable(self, "_leave_match_to_menu"))
+
+func _resume_match() -> void:
+	if not _match_active:
+		return
+	if is_instance_valid(_overlay):
+		_overlay.queue_free()
+		_overlay = null
+	_match_paused = false
+	_joystick.visible = true
+	_hint_label.visible = true
+	_steal_button.visible = true
+	_pause_button.visible = true
+	_ensure_audio_started()
+	_update_steal_ui()
+
+func _leave_match_to_menu() -> void:
+	_match_paused = false
+	_match_active = false
+	_game_over = true
+	_show_main_menu()
 
 func _show_shop_menu() -> void:
 	var content := _create_overlay_content("BUILD.IO SHOP", "REBIRTHY: %d\nVyber si balíček. Ceny doplníme až před mobilním vydáním." % _rebirths)
@@ -1297,6 +1424,7 @@ func _show_overlay(title_text: String, detail_text: String, button_text: String,
 	content.add_child(button)
 
 func _begin_match() -> void:
+	_match_paused = false
 	if is_instance_valid(_overlay):
 		_overlay.queue_free()
 		_overlay = null
@@ -1338,6 +1466,7 @@ func _begin_match() -> void:
 	_joystick.visible = true
 	_hint_label.visible = true
 	_steal_button.visible = true
+	_pause_button.visible = true
 	_toast("Sbírej kostky — a když budeš blízko, okraď soupeře!")
 	_update_steal_ui()
 	_update_hud()
@@ -1357,6 +1486,8 @@ func _finish_match() -> void:
 	_game_over = true
 	_matches_since_interstitial += 1
 	_match_active = false
+	_match_paused = false
+	_pause_button.visible = false
 	_joystick_direction = Vector2.ZERO
 	_joystick.visible = false
 	_hint_label.visible = false
@@ -1829,6 +1960,8 @@ func _save_profile() -> void:
 	file.set_value("profile", "ad_blocks_boost_time", _ad_blocks_boost_time)
 	file.set_value("profile", "ad_speed_boost_time", _ad_speed_boost_time)
 	file.set_value("profile", "sound_enabled", _sound_enabled)
+	file.set_value("profile", "music_volume", _music_volume)
+	file.set_value("profile", "sfx_volume", _sfx_volume)
 	file.set_value("profile", "upgrade_speed", _upgrade_level("speed"))
 	file.set_value("profile", "upgrade_build", _upgrade_level("build"))
 	file.set_value("profile", "upgrade_magnet", _upgrade_level("magnet"))
@@ -1848,6 +1981,8 @@ func _load_profile() -> void:
 		_ad_blocks_boost_time = maxf(0.0, float(file.get_value("profile", "ad_blocks_boost_time", 0.0)))
 		_ad_speed_boost_time = maxf(0.0, float(file.get_value("profile", "ad_speed_boost_time", 0.0)))
 		_sound_enabled = bool(file.get_value("profile", "sound_enabled", true))
+		_music_volume = clampf(float(file.get_value("profile", "music_volume", 0.45)), 0.0, 1.0)
+		_sfx_volume = clampf(float(file.get_value("profile", "sfx_volume", 0.55)), 0.0, 1.0)
 		_upgrade_levels = {
 			"speed":clampi(int(file.get_value("profile", "upgrade_speed", 0)), 0, 5),
 			"build":clampi(int(file.get_value("profile", "upgrade_build", 0)), 0, 4),
@@ -1875,6 +2010,8 @@ func _load_profile() -> void:
 		_ad_blocks_boost_time = 0.0
 		_ad_speed_boost_time = 0.0
 		_sound_enabled = true
+		_music_volume = 0.45
+		_sfx_volume = 0.55
 		_wins_toward_rebirth.clear()
 		_upgrade_levels = {"speed":0, "build":0, "magnet":0}
 
