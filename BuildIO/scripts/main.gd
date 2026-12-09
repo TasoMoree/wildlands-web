@@ -5,7 +5,7 @@ const Rules = preload("res://scripts/game_rules.gd")
 
 const MATCH_LENGTH := 120.0
 const ARENA_HALF := 54.0
-const PICKUP_TARGET := 72
+const PICKUP_TARGET := 56
 const PLAYER_SPEED := 9.4
 const MAP_COUNT := 7
 const REBIRTH_WINS_REQUIRED := 5
@@ -334,8 +334,8 @@ func _build_world() -> void:
 	sunlight.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
 	sunlight.light_color = Color("#fff1d5") if _current_level != 3 else Color("#e4f5ff")
 	sunlight.light_energy = 1.10 if _current_level == 4 else 1.15
-	sunlight.shadow_enabled = true
-	sunlight.directional_shadow_max_distance = 74.0
+	sunlight.shadow_enabled = false
+	sunlight.directional_shadow_max_distance = 42.0
 	_world_root.add_child(sunlight)
 
 	var ground := PlaneMesh.new()
@@ -428,21 +428,21 @@ func _build_decorations() -> void:
 		_: _build_park_decorations()
 
 func _build_park_decorations() -> void:
-	for i in range(72):
+	for i in range(42):
 		var point := Vector3(_rng.randf_range(-50.0, 50.0), 0.0, _rng.randf_range(-50.0, 50.0))
 		if absf(point.x) < 17.5 and absf(point.z) < 17.5 or _is_near_plot(point, 8.4):
 			continue
 		_create_tree(point, _rng.randf_range(0.78, 1.18))
-	for i in range(30):
+	for i in range(16):
 		var point := Vector3(_rng.randf_range(-47.0, 47.0), 0.0, _rng.randf_range(-47.0, 47.0))
 		if absf(point.x) < 7.0 and absf(point.z) < 7.0 or _is_near_plot(point, 6.5):
 			continue
 		_add_sphere(_world_root, _rng.randf_range(0.34, 0.68), point + Vector3(0, 0.25, 0), _mat(Color("#7eae67") if i % 2 == 0 else Color("#d6b77b")))
-	for i in range(18):
+	for i in range(10):
 		var x := -45.0 + float(i) * 5.3
 		_create_lamp(Vector3(x, 0.0, -2.6))
 		_create_lamp(Vector3(x, 0.0, 2.6))
-	for i in range(9):
+	for i in range(5):
 		var z := -40.0 + float(i) * 10.0
 		_create_bench(Vector3(-5.0, 0.0, z), 0.0)
 		_create_bench(Vector3(5.0, 0.0, z), 0.0)
@@ -459,7 +459,7 @@ func _build_snow_decorations() -> void:
 		_add_sphere(_world_root, 0.48, point + Vector3(0,0.26,0), _mat(Color("#c2dce7")))
 
 func _build_lava_decorations() -> void:
-	for i in range(22):
+	for i in range(16):
 		var point := Vector3(_rng.randf_range(-49,49),0,_rng.randf_range(-49,49))
 		if absf(point.x) < 17.0 and absf(point.z) < 17.0 or _is_near_plot(point, 8.0):
 			continue
@@ -485,7 +485,7 @@ func _build_candy_decorations() -> void:
 		_add_sphere(_world_root, 0.42, point + Vector3(0,0.25,0), _mat(Color("#f7cf5c")))
 
 func _build_jungle_decorations() -> void:
-	for i in range(44):
+	for i in range(30):
 		var point := Vector3(_rng.randf_range(-50,50),0,_rng.randf_range(-50,50))
 		if absf(point.x) < 18.0 and absf(point.z) < 18.0 or _is_near_plot(point, 8.5):
 			continue
@@ -729,23 +729,25 @@ func _build_ui() -> void:
 	_ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ui_root.mouse_filter = Control.MOUSE_FILTER_PASS
 	_ui_layer.add_child(_ui_root)
+	var viewport_size := get_viewport().get_visible_rect().size
+	var compact_ui := viewport_size.x < 720.0
 
 	var top := PanelContainer.new()
 	top.anchor_left = 0.02
 	top.anchor_top = 0.02
 	top.anchor_right = 0.98
 	top.anchor_bottom = 0.02
-	top.offset_bottom = 78
+	top.offset_bottom = 64 if compact_ui else 78
 	top.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.18, 0.20, 0.86), Color("#e7e2c6")))
 	_ui_root.add_child(top)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 20)
+	row.add_theme_constant_override("separation", 7 if compact_ui else 14)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	top.add_child(row)
-	_timer_label = _label("02:00", 26, Color("#fff4d6"))
-	_blocks_label = _label("KOSTKY 0", 18, Color("#91e4d5"))
-	_house_label = _label("DŮM 0", 18, Color("#f7d58a"))
-	_credits_label = _label("KREDITY 0", 16, Color("#f6e8aa"))
+	_timer_label = _label("02:00", 20 if compact_ui else 26, Color("#fff4d6"))
+	_blocks_label = _label("KOSTKY 0", 13 if compact_ui else 18, Color("#91e4d5"))
+	_house_label = _label("DŮM 0", 13 if compact_ui else 18, Color("#f7d58a"))
+	_credits_label = _label("KREDITY 0", 11 if compact_ui else 16, Color("#f6e8aa"))
 	for label in [_timer_label, _blocks_label, _house_label, _credits_label]:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -754,8 +756,8 @@ func _build_ui() -> void:
 	_pause_button = Button.new()
 	_pause_button.text = "Ⅱ"
 	_pause_button.tooltip_text = "Pauza"
-	_pause_button.custom_minimum_size = Vector2(48, 48)
-	_pause_button.add_theme_font_size_override("font_size", 22)
+	_pause_button.custom_minimum_size = Vector2(40, 40) if compact_ui else Vector2(48, 48)
+	_pause_button.add_theme_font_size_override("font_size", 20 if compact_ui else 22)
 	_pause_button.add_theme_color_override("font_color", Color("#fff9e8"))
 	_pause_button.add_theme_stylebox_override("normal", _panel_style(Color("#d86a45"), Color("#f5d6aa")))
 	_pause_button.add_theme_stylebox_override("hover", _panel_style(Color("#e47c51"), Color("#ffffff")))
@@ -769,13 +771,13 @@ func _build_ui() -> void:
 	leaderboard_panel.anchor_top = 0.0
 	leaderboard_panel.anchor_right = 1.0
 	leaderboard_panel.anchor_bottom = 0.0
-	leaderboard_panel.offset_left = -196
-	leaderboard_panel.offset_top = 96
-	leaderboard_panel.offset_right = -16
-	leaderboard_panel.offset_bottom = 304
+	leaderboard_panel.offset_left = -166 if compact_ui else -196
+	leaderboard_panel.offset_top = 76 if compact_ui else 96
+	leaderboard_panel.offset_right = -12 if compact_ui else -16
+	leaderboard_panel.offset_bottom = 248 if compact_ui else 304
 	leaderboard_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.18, 0.20, 0.78), Color("#d5d9bb")))
 	_ui_root.add_child(leaderboard_panel)
-	_leaderboard_label = _label("POŘADÍ\n1  TY  ·  0\n2  MIA · 0\n3  MAX · 0\n4  LEO · 0", 14, Color("#fff5dd"))
+	_leaderboard_label = _label("POŘADÍ\n1  TY  ·  0\n2  MIA · 0\n3  MAX · 0\n4  LEO · 0", 11 if compact_ui else 14, Color("#fff5dd"))
 	_leaderboard_label.position = Vector2(10, 8)
 	_leaderboard_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	leaderboard_panel.add_child(_leaderboard_label)
@@ -785,14 +787,14 @@ func _build_ui() -> void:
 	_joystick.anchor_top = 1.0
 	_joystick.anchor_right = 0.0
 	_joystick.anchor_bottom = 1.0
-	_joystick.offset_left = 18
-	_joystick.offset_top = -170
-	_joystick.offset_right = 166
-	_joystick.offset_bottom = -18
+	_joystick.offset_left = 14 if compact_ui else 18
+	_joystick.offset_top = -150 if compact_ui else -170
+	_joystick.offset_right = 150 if compact_ui else 166
+	_joystick.offset_bottom = -14 if compact_ui else -18
 	_joystick.direction_changed.connect(_on_joystick_changed)
 	_ui_root.add_child(_joystick)
 
-	_hint_label = _label("SBÍREJ KOSTKY  •  VRAŤ SE NA POZEMEK  •  OKRÁDEJ SOUPEŘE", 13, Color("#fff8df"))
+	_hint_label = _label("SBÍREJ KOSTKY  •  VRAŤ SE NA POZEMEK  •  OKRÁDEJ SOUPEŘE", 11 if compact_ui else 13, Color("#fff8df"))
 	_hint_label.anchor_left = 0.20
 	_hint_label.anchor_top = 1.0
 	_hint_label.anchor_right = 0.80
@@ -818,8 +820,8 @@ func _build_ui() -> void:
 	_ad_boost_label.anchor_top = 1.0
 	_ad_boost_label.anchor_right = 0.78
 	_ad_boost_label.anchor_bottom = 1.0
-	_ad_boost_label.offset_top = -205
-	_ad_boost_label.offset_bottom = -176
+	_ad_boost_label.offset_top = -184 if compact_ui else -205
+	_ad_boost_label.offset_bottom = -158 if compact_ui else -176
 	_ad_boost_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ad_boost_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ad_boost_label.visible = false
@@ -831,12 +833,12 @@ func _build_ui() -> void:
 	_steal_button.anchor_top = 1.0
 	_steal_button.anchor_right = 1.0
 	_steal_button.anchor_bottom = 1.0
-	_steal_button.offset_left = -174
-	_steal_button.offset_top = -112
-	_steal_button.offset_right = -18
-	_steal_button.offset_bottom = -22
-	_steal_button.custom_minimum_size = Vector2(156, 90)
-	_steal_button.add_theme_font_size_override("font_size", 18)
+	_steal_button.offset_left = -142 if compact_ui else -174
+	_steal_button.offset_top = -96 if compact_ui else -112
+	_steal_button.offset_right = -12 if compact_ui else -18
+	_steal_button.offset_bottom = -14 if compact_ui else -22
+	_steal_button.custom_minimum_size = Vector2(130, 82) if compact_ui else Vector2(156, 90)
+	_steal_button.add_theme_font_size_override("font_size", 16 if compact_ui else 18)
 	_steal_button.add_theme_color_override("font_color", Color("#fff9e8"))
 	_steal_button.add_theme_stylebox_override("normal", _panel_style(Color("#d86a45"), Color("#f5d6aa")))
 	_steal_button.add_theme_stylebox_override("hover", _panel_style(Color("#e47c51"), Color("#ffffff")))
@@ -864,37 +866,53 @@ func _create_overlay_content(title_text: String, detail_text: String) -> VBoxCon
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_ui_root.add_child(_overlay)
 
+	var viewport_size := get_viewport().get_visible_rect().size
+	var card_width := clampf(viewport_size.x - 28.0, 280.0, 450.0)
 	var shade := ColorRect.new()
-	shade.color = Color(0.02, 0.10, 0.14, 0.78)
+	shade.color = Color(0.02, 0.10, 0.14, 0.76)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(shade)
 
+	var scroll := ScrollContainer.new()
+	scroll.name = "MenuScroll"
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 12.0
+	scroll.offset_top = 14.0
+	scroll.offset_right = -12.0
+	scroll.offset_bottom = -14.0
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_overlay.add_child(scroll)
+
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.add_child(center)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(450, 0)
+	card.custom_minimum_size = Vector2(card_width, 0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", _panel_style(Color("#f8f2dd"), Color("#f1c96e")))
 	center.add_child(card)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 13)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 11)
 	card.add_child(content)
 
-	var title := _label(title_text, 36, Color("#24474c"))
+	var title := _label(title_text, 30 if viewport_size.x < 720.0 else 36, Color("#24474c"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(title)
-	var detail := _label(detail_text, 16, Color("#3d5a5a"))
+	var detail := _label(detail_text, 14 if viewport_size.x < 720.0 else 16, Color("#3d5a5a"))
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.custom_minimum_size = Vector2(390, 0)
+	detail.custom_minimum_size = Vector2(card_width - 44.0, 0)
 	content.add_child(detail)
 	return content
 
 func _add_overlay_button(content: VBoxContainer, button_text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = button_text
-	button.custom_minimum_size = Vector2(0, 58)
-	button.add_theme_font_size_override("font_size", 20)
+	button.custom_minimum_size = Vector2(0, 54)
+	button.add_theme_font_size_override("font_size", 18)
 	button.add_theme_color_override("font_color", Color("#fff9e8"))
 	button.add_theme_stylebox_override("normal", _panel_style(Color("#35a78b"), Color("#d8f0d9")))
 	button.add_theme_stylebox_override("hover", _panel_style(Color("#289c84"), Color("#ffffff")))
@@ -1084,12 +1102,10 @@ func _show_main_menu() -> void:
 	_hint_label.visible = false
 	_steal_button.visible = false
 	var wins := _wins_toward_rebirth.size()
-	var content := _create_overlay_content("BUILD.IO", "SBÍREJ KOSTKY • STAV DŮM • OKRÁDEJ SOUPEŘE\n\nHRÁČ: %s\nMAPA: %d / %d – %s\nKREDITY: %d   •   REBIRTHY: %d\nPOSTUP K REBIRTH: %d / %d VÝHER NA RŮZNÝCH MAPÁCH\n\nDokaž, že jsi nejlepší stavitel od MUPZO STUDIOS!" % [_player_name, _current_level, MAP_COUNT, _level_name(_current_level), _credits, _rebirths, wins, REBIRTH_WINS_REQUIRED])
+	var content := _create_overlay_content("BUILD.IO", "MUPZO STUDIOS  •  WEB EDITION\n\nSBÍREJ KOSTKY • STAV DŮM • OKRÁDEJ SOUPEŘE\n\nHRÁČ: %s\nMAPA: %d / %d – %s\nKREDITY: %d   •   REBIRTHY: %d\nPOSTUP K REBIRTH: %d / %d VÝHER" % [_player_name, _current_level, MAP_COUNT, _level_name(_current_level), _credits, _rebirths, wins, REBIRTH_WINS_REQUIRED])
 	_add_overlay_button(content, "HRÁT HRU", Callable(self, "_show_level_menu"))
-	_add_overlay_button(content, "POSTAVA A JMÉNO", Callable(self, "_show_profile_menu"))
-	_add_overlay_button(content, "UPGRADY ZA REBIRTHY", Callable(self, "_show_upgrade_menu"))
-	_add_overlay_button(content, "SHOP", Callable(self, "_show_shop_menu"))
-	_add_overlay_button(content, "BONUSY ZA REKLAMU", Callable(self, "_show_reward_menu"))
+	_add_overlay_button(content, "MOJE POSTAVA", Callable(self, "_show_profile_menu"))
+	_add_overlay_button(content, "VYLEPŠENÍ", Callable(self, "_show_upgrade_menu"))
 	_add_overlay_button(content, "NASTAVENÍ", Callable(self, "_show_settings_menu"))
 
 func _show_settings_menu(return_to_pause: bool = false) -> void:
@@ -1266,15 +1282,11 @@ func _buy_upgrade(stat_name: String) -> void:
 	_show_upgrade_menu()
 
 func _should_show_interstitial() -> bool:
-	return _matches_since_interstitial >= MATCHES_PER_INTERSTITIAL
+	# Version 1.0 is a clean free web release; no simulated ad breaks.
+	return false
 
 func _on_results_continue() -> void:
-	if _should_show_interstitial():
-		_matches_since_interstitial = 0
-		_save_profile()
-		_show_demo_interstitial()
-	else:
-		_show_main_menu()
+	_show_main_menu()
 
 func _show_demo_interstitial() -> void:
 	_show_overlay("REKLAMA · DEMO", "Po každém třetím dokončeném kole je tady přirozená reklamní pauza. V této webové ukázce vidíš pouze náhled reklamního prostoru — skutečné reklamní SDK zatím není připojené.", "POKRAČOVAT DO MENU", Callable(self, "_show_main_menu"))
@@ -1388,34 +1400,50 @@ func _show_overlay(title_text: String, detail_text: String, button_text: String,
 	_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
 	_ui_root.add_child(_overlay)
 
+	var viewport_size := get_viewport().get_visible_rect().size
+	var card_width := clampf(viewport_size.x - 28.0, 280.0, 450.0)
 	var shade := ColorRect.new()
 	shade.color = Color(0.02, 0.10, 0.14, 0.76)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_overlay.add_child(shade)
 
+	var scroll := ScrollContainer.new()
+	scroll.name = "ResultsScroll"
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 12.0
+	scroll.offset_top = 14.0
+	scroll.offset_right = -12.0
+	scroll.offset_bottom = -14.0
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_overlay.add_child(scroll)
+
 	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.add_child(center)
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(450, 0)
+	card.custom_minimum_size = Vector2(card_width, 0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", _panel_style(Color("#f8f2dd"), Color("#f1c96e")))
 	center.add_child(card)
 	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 14)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	content.add_theme_constant_override("separation", 11)
 	card.add_child(content)
 
-	var title := _label(title_text, 38, Color("#24474c"))
+	var title := _label(title_text, 30 if viewport_size.x < 720.0 else 38, Color("#24474c"))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(title)
-	var detail := _label(detail_text, 17, Color("#3d5a5a"))
+	var detail := _label(detail_text, 14 if viewport_size.x < 720.0 else 17, Color("#3d5a5a"))
 	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.custom_minimum_size = Vector2(390, 0)
+	detail.custom_minimum_size = Vector2(card_width - 44.0, 0)
 	content.add_child(detail)
 	var button := Button.new()
 	button.text = button_text
-	button.custom_minimum_size = Vector2(0, 64)
-	button.add_theme_font_size_override("font_size", 22)
+	button.custom_minimum_size = Vector2(0, 58)
+	button.add_theme_font_size_override("font_size", 18)
 	button.add_theme_color_override("font_color", Color("#fff9e8"))
 	button.add_theme_stylebox_override("normal", _panel_style(Color("#35a78b"), Color("#d8f0d9")))
 	button.add_theme_stylebox_override("hover", _panel_style(Color("#289c84"), Color("#ffffff")))
@@ -1484,7 +1512,6 @@ func _finish_match() -> void:
 	if _game_over:
 		return
 	_game_over = true
-	_matches_since_interstitial += 1
 	_match_active = false
 	_match_paused = false
 	_pause_button.visible = false

@@ -42,6 +42,9 @@ func _run() -> void:
 	root.add_child(game)
 	_check("main 3D scene instantiates", game is Node3D)
 	_check("main menu is shown on launch", is_instance_valid(game.get("_overlay")))
+	_check("main menu has a bounded scroll area for mobile screens", game.get("_overlay").find_child("MenuScroll", true, false) != null)
+	_check("version 1.0 hides the demo shop", not _contains_button_text(game.get("_overlay"), "SHOP"))
+	_check("version 1.0 hides simulated rewarded ads", not _contains_button_text(game.get("_overlay"), "BONUSY ZA REKLAMU"))
 	_check("profile has a default player name", str(game.get("_player_name")) == "HRÁČ")
 	_check("background music player is initialized", is_instance_valid(game.get("_music_player")))
 	_check("four sound-effect voices are ready", game.get("_sfx_players").size() == 4)
@@ -100,7 +103,9 @@ func _run() -> void:
 	_check("seven bot builders are created", bot_count == 7)
 	var pickups_value: Variant = game.get("_pickups")
 	var pickup_count: int = pickups_value.size() if typeof(pickups_value) == TYPE_ARRAY else 0
-	_check("larger arena starts with plenty of collectible blocks", pickup_count >= 55)
+	_check("optimized arena starts with a healthy supply of collectible blocks", pickup_count >= 55 and pickup_count <= 56)
+	var key_light := game.get("_world_root").get_node_or_null("DirectionalLight3D")
+	_check("Web lighting avoids expensive real-time shadows", key_light is DirectionalLight3D and not (key_light as DirectionalLight3D).shadow_enabled)
 	_check("mobile steal button exists", is_instance_valid(game.get("_steal_button")))
 
 	var house_value: Variant = game.get("_player_house")
@@ -276,11 +281,11 @@ func _run() -> void:
 	game.call("_buy_upgrade", "magnet")
 	_check("rebirth can purchase longer pickup range", float(game.call("_player_pickup_radius")) > 1.95)
 	game.set("_matches_since_interstitial", 2)
-	_check("automatic ad is not due before the third finished match", not bool(game.call("_should_show_interstitial")))
+	_check("version 1.0 never schedules a simulated interstitial", not bool(game.call("_should_show_interstitial")))
 	game.set("_matches_since_interstitial", 3)
-	_check("automatic ad is due after the third finished match", bool(game.call("_should_show_interstitial")))
+	_check("version 1.0 remains ad-free regardless of match count", not bool(game.call("_should_show_interstitial")))
 	game.call("_on_results_continue")
-	_check("third-match ad break appears only after the results screen", int(game.get("_matches_since_interstitial")) == 0 and is_instance_valid(game.get("_overlay")))
+	_check("continuing after results returns straight to the clean main menu", is_instance_valid(game.get("_overlay")) and _contains_button_text(game.get("_overlay"), "HRÁT HRU"))
 	game.call("_show_main_menu")
 	game.call("_save_profile")
 
@@ -288,6 +293,14 @@ func _run() -> void:
 	game.queue_free()
 	watchdog.stop()
 	quit(0 if failed == 0 else 1)
+
+func _contains_button_text(node: Node, expected_text: String) -> bool:
+	if node is Button and (node as Button).text.contains(expected_text):
+		return true
+	for child in node.get_children():
+		if _contains_button_text(child, expected_text):
+			return true
+	return false
 
 func _check(description: String, condition: bool) -> void:
 	if condition:

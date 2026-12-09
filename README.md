@@ -1,30 +1,37 @@
 # BUILD.IO — MUPZO STUDIOS
 
-A colorful, low-poly **3D building race** made with Godot 4.7.2.
+**BUILD.IO 1.0** is a colorful, low-poly 3D building race made with Godot 4.7.2.
 
-## How to play
+## The game
 
-1. Move with the left-side mobile joystick (WASD / arrow keys also work).
-2. Pick up glowing blocks by walking close to them.
-3. Golden blocks are worth three building blocks.
-4. Return to your colored plot. Your house automatically grows as you deliver blocks.
-5. Build the biggest house before the two-minute timer runs out.
+- Race for two minutes against seven AI builders (eight builders including you).
+- Collect colorful blocks, bring them back to your plot and watch your house grow.
+- Golden blocks are worth three building units.
+- Find treasure chests for a quick block bonus and speed pickups for a short burst.
+- Steal up to two carried blocks from a nearby rival.
+- Win a map to unlock the next one. Seven distinct biomes are available.
+- Earn credits from results and use Rebirths for permanent character upgrades.
+- Customize your name, outfit color, music volume and sound effects.
 
-The first prototype is a solo race against three AI builders. It is not online multiplayer.
+## Controls
 
-## Prototype features
+- **Mobile:** left virtual joystick to move; right-side button to steal; pause button in the top bar.
+- **Desktop:** WASD or arrow keys to move.
+- The pause menu freezes the match timer, rivals and pickups.
 
-- Perspective 3D camera and a low-poly toy-like world.
-- Touch joystick and keyboard input.
-- Four building plots and three AI opponents.
-- Normal and rare golden collectible blocks.
-- Automatic house construction with visible walls, floors, roofs and flags.
-- Two-minute timed match, live leaderboard, placements and credits.
-- Credits persist locally in the browser.
-- No violence, weapons, loot boxes or purchases.
+## Version 1.0 decisions
 
-## Build and tests
+- The first public web release is a free, offline game against AI rivals.
+- Online multiplayer is not represented by the AI players; it needs a real networking and matchmaking service and is a separate release milestone.
+- Demo shop, fake ad views, and simulated purchases are intentionally hidden from the player-facing menu. No payments or advertising are active in this version.
+- Player progress is saved locally in the browser on that device. It is not synced between devices.
 
-The GitHub Actions workflow installs Godot 4.7.2 and the matching Web export templates, imports the project, runs headless gameplay checks, exports HTML5/WebAssembly and deploys the playable game to GitHub Pages.
+## Performance and testing
 
-The current QA covers score rules, rewards, timer formatting, scene creation, collectibles, AI setup, house growth, automatic building and end-of-match rewards. A real iPhone Safari touch/performance check is still required.
+The Web build uses a lighter scene budget: fewer decorative objects, a lower collectible cap, and no real-time directional shadows. Mobile menus use a bounded, scrollable layout to avoid clipping on smaller screens.
+
+GitHub Actions imports the Godot project, runs headless gameplay QA, exports the Web build and verifies that the game assets are served from GitHub Pages. Automated checks do not replace testing on physical iPhone and Android devices; frame rate and touch feel must still be checked on real hardware.
+
+## Play
+
+https://tasomoree.github.io/wildlands-web/
