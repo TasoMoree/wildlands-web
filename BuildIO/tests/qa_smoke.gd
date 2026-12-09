@@ -104,8 +104,8 @@ func _run() -> void:
 	var pickups_value: Variant = game.get("_pickups")
 	var pickup_count: int = pickups_value.size() if typeof(pickups_value) == TYPE_ARRAY else 0
 	_check("optimized arena starts with a healthy supply of collectible blocks", pickup_count >= 55 and pickup_count <= 56)
-	var key_light := game.get("_world_root").get_node_or_null("DirectionalLight3D")
-	_check("Web lighting avoids expensive real-time shadows", key_light is DirectionalLight3D and not (key_light as DirectionalLight3D).shadow_enabled)
+	var key_light: DirectionalLight3D = game.get("_world_root").get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+	_check("Web lighting avoids expensive real-time shadows", key_light != null and not key_light.shadow_enabled)
 	_check("mobile steal button exists", is_instance_valid(game.get("_steal_button")))
 
 	var house_value: Variant = game.get("_player_house")
