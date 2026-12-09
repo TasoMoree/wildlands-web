@@ -331,6 +331,7 @@ func _build_world() -> void:
 	_world_root.add_child(environment_node)
 
 	var sunlight := DirectionalLight3D.new()
+	sunlight.name = "KeyLight"
 	sunlight.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
 	sunlight.light_color = Color("#fff1d5") if _current_level != 3 else Color("#e4f5ff")
 	sunlight.light_energy = 1.10 if _current_level == 4 else 1.15
