@@ -71,6 +71,29 @@ func _run() -> void:
 	_check("boss windup is cancelled in camp safe zone", is_equal_approx(state.boss_windup, 0.0))
 	_check("bosses cannot damage the player inside camp safe zone", int(state.save_data["hp"]) == 100)
 
+	var required_sprites := [
+		"player_adventurer.png",
+		"npc_ranger.png",
+		"npc_merchant.png",
+		"npc_blacksmith.png",
+		"animal_deer.png",
+		"animal_sheep.png",
+		"animal_boar.png",
+		"animal_wolf.png",
+		"companion_dog.png",
+		"boss_root_giant.png",
+		"boss_crystal_guardian.png",
+		"boss_stone_titan.png",
+		"boss_ice_queen.png",
+		"boss_fire_dragon.png",
+		"camp_tent.png",
+		"camp_pavilion.png",
+		"camp_lodge.png"
+	]
+	for sprite_name in required_sprites:
+		_check("sprite file exists: " + sprite_name, FileAccess.file_exists("res://assets/sprites/" + sprite_name))
+	_check("default player uses dedicated sprite", str(StateScript.PLAYER_SKINS["ranger"]["sprite"]) == "player_adventurer")
+
 	print("WILDLANDS QA: %d passed, %d failed" % [checks_passed, checks_failed])
 	state.free()
 	quit(0 if checks_failed == 0 else 1)
