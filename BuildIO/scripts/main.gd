@@ -10,6 +10,7 @@ const PLAYER_SPEED := 9.4
 const MAP_COUNT := 7
 const REBIRTH_WINS_REQUIRED := 5
 const MATCHES_PER_INTERSTITIAL := 3
+const REWARDED_BOOST_DURATION := 15.0
 const PLAYER_PLOT := Vector3(-32.0, 0.0, 32.0)
 const PLOT_POSITIONS := [
 	Vector3(-32.0, 0.0, 32.0),
@@ -76,6 +77,7 @@ var _profile_menu_active := false
 var _player_boost_time := 0.0
 var _ad_blocks_boost_time := 0.0
 var _ad_speed_boost_time := 0.0
+var _pending_rewarded_boost := ""
 var _matches_since_interstitial := 0
 var _chest_clock := 0.0
 var _boost_clock := 0.0
@@ -897,26 +899,42 @@ func _show_purchase_notice(rebirth_amount: int) -> void:
 	_show_overlay("NÁKUPY · DEMO", "Vybraný balíček: %d Rebirthů.\n\nV této ukázce nejsou připojené skutečné platby. Nic se nestrhne a Rebirthy se nepřidají. Při mobilním vydání se nákup bezpečně propojí s Google Play." % rebirth_amount, "ZPĚT DO SHOPU", Callable(self, "_show_shop_menu"))
 
 func _show_reward_menu() -> void:
-	var content := _create_overlay_content("BONUSY ZA REKLAMU", "V plné mobilní verzi si vybereš odměnu a po dokončení dobrovolné reklamy ji získáš.")
-	var note := _label("DEMO · SKUTEČNÁ REKLAMA SE ZATÍM NEPŘEHRÁVÁ", 13, Color("#8b6a36"))
+	var content := _create_overlay_content("BONUSY ZA REKLAMU", "Vyber si jednu odměnu. V mobilní verzi se bonus přidá až po úplném zhlédnutí reklamy.")
+	var note := _label("WEB DEMO · SKUTEČNÉ VIDEO ANI REKLAMNÍ SDK ZATÍM NEJSOU PŘIPOJENÉ", 12, Color("#8b6a36"))
 	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	content.add_child(note)
-	_add_overlay_button(content, "2× KOSTKY  ·  2 MINUTY", Callable(self, "_activate_ad_boost").bind("blocks"))
-	_add_overlay_button(content, "2× RYCHLOST  ·  1 MINUTA", Callable(self, "_activate_ad_boost").bind("speed"))
+	_add_overlay_button(content, "REKLAMA → 2× KOSTKY  ·  15 SEKUND", Callable(self, "_request_rewarded_ad").bind("blocks"))
+	_add_overlay_button(content, "REKLAMA → 2× RYCHLOST  ·  15 SEKUND", Callable(self, "_request_rewarded_ad").bind("speed"))
 	_add_overlay_button(content, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
 
-func _activate_ad_boost(boost_type: String) -> void:
+func _request_rewarded_ad(boost_type: String) -> void:
+	if boost_type != "blocks" and boost_type != "speed":
+		return
+	_pending_rewarded_boost = boost_type
+	var reward_text := "2× KOSTKY na 15 sekund" if boost_type == "blocks" else "2× RYCHLOST na 15 sekund"
+	var content := _create_overlay_content("REKLAMA · DEMO", "V ostré verzi se teď přehraje video. Bonus %s získáš pouze po jeho úplném dokončení.\n\nTady můžeš pouze nasimulovat potvrzení reklamního SDK — skutečné video v této webové ukázce neběží." % reward_text)
+	_add_overlay_button(content, "SIMULOVAT DOKONČENÍ REKLAMY", Callable(self, "_on_rewarded_ad_completed").bind(boost_type))
+	_add_overlay_button(content, "ZRUŠIT · BEZ ODMĚNY", Callable(self, "_cancel_rewarded_ad"))
+
+func _on_rewarded_ad_completed(boost_type: String) -> void:
+	if _pending_rewarded_boost != boost_type:
+		return
+	_pending_rewarded_boost = ""
 	match boost_type:
 		"blocks":
-			_ad_blocks_boost_time = maxf(_ad_blocks_boost_time, 120.0)
-			_toast("2× KOSTKY PŘIPRAVENY NA DALŠÍ ZÁVOD")
+			_ad_blocks_boost_time = REWARDED_BOOST_DURATION
+			_toast("2× KOSTKY PŘIPRAVENY NA DALŠÍ ZÁVOD · 15 S")
 		"speed":
-			_ad_speed_boost_time = maxf(_ad_speed_boost_time, 60.0)
-			_toast("2× RYCHLOST PŘIPRAVENA NA DALŠÍ ZÁVOD")
+			_ad_speed_boost_time = REWARDED_BOOST_DURATION
+			_toast("2× RYCHLOST PŘIPRAVENA NA DALŠÍ ZÁVOD · 15 S")
 		_:
 			return
 	_save_profile()
 	_show_main_menu()
+
+func _cancel_rewarded_ad() -> void:
+	_pending_rewarded_boost = ""
+	_show_reward_menu()
 
 func _show_level_menu() -> void:
 	var content := _create_overlay_content("VÝBĚR MAPY", "Vyhrávej postupně nové mapy. Každá další má těžší soupeře.")
@@ -1211,13 +1229,16 @@ func _finish_match() -> void:
 			_rebirths += 1
 			_wins_toward_rebirth.clear()
 			rebirth_awarded = true
+			_unlocked_level = 1
+			_current_level = 1
+			unlocked_now = false
 	_last_rebirth_awarded = rebirth_awarded
 	_save_profile()
 	var result_lines := "TVÉ UMÍSTĚNÍ: %d. MÍSTO\nPOSTAVENÉ BLOKY: %d\nODMĚNA: +%d KREDITŮ\n\n" % [player_rank, int(_player_house.get("count", 0)), reward]
 	if unlocked_now:
 		result_lines += "NOVÁ MAPA ODEMČENA: LEVEL %d – %s!\n\n" % [_unlocked_level, _level_name(_unlocked_level)]
 	if rebirth_awarded:
-		result_lines += "REBIRTH ZÍSKÁN! +1 REBIRTH\nTvůj postup mapami začíná nový cyklus. Trvalé upgrady najdeš v hlavním menu.\n\n"
+		result_lines += "REBIRTH ZÍSKÁN! +1 REBIRTH\nVŠECHNY MAPY SE ZAMKLY. Další cyklus začíná znovu na mapě 1 a další mapy odemykáš postupně výhrami.\nTvé kredity a trvalé upgrady zůstávají.\n\n"
 	else:
 		result_lines += "POSTUP K REBIRTH: %d / %d RŮZNÝCH MAP\n\n" % [_wins_toward_rebirth.size(), REBIRTH_WINS_REQUIRED]
 	result_lines += "VÝSLEDKY\n"
