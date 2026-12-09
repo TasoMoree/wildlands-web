@@ -87,14 +87,17 @@ jobs:
 
       - name: Export mobile-friendly single-threaded Web build
         run: |
+          set -euo pipefail
           mkdir -p public
-          "$GODOT_BIN" --headless --path Wildlands_Godot_Native --export-release "Web" "$GITHUB_WORKSPACE/public/index.html"
-          test -s public/index.html
-          test -s public/index.js
-          test -s public/index.wasm
-          test -s public/index.pck
-          echo "Web export assets:"
-          ls -lh public/index.html public/index.js public/index.wasm public/index.pck
+          "$GODOT_BIN" --headless --path Wildlands_Godot_Native --export-release "Web" "$GITHUB_WORKSPACE/public/wildlands-v0-6-2.html"
+          test -s public/wildlands-v0-6-2.html
+          test -s public/wildlands-v0-6-2.js
+          test -s public/wildlands-v0-6-2.wasm
+          test -s public/wildlands-v0-6-2.pck
+          mv public/wildlands-v0-6-2.html public/index.html
+          grep -q "wildlands-v0-6-2.wasm" public/index.html
+          echo "Versioned Web export assets:"
+          ls -lh public/index.html public/wildlands-v0-6-2.js public/wildlands-v0-6-2.wasm public/wildlands-v0-6-2.pck
 
       - name: Upload uniquely named Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -116,5 +119,5 @@ jobs:
           set -euo pipefail
           curl --fail --silent --show-error --location --retry 8 --retry-delay 5 --retry-connrefused "$SITE_URL" -o "$RUNNER_TEMP/live-index.html"
           grep -qi "<canvas" "$RUNNER_TEMP/live-index.html"
-          curl --fail --silent --show-error --head "${SITE_URL%/}/index.wasm"
+          curl --fail --silent --show-error --head "${SITE_URL%/}/wildlands-v0-6-2.wasm"
           echo "Live Safari build verified at $SITE_URL"
