@@ -1,8 +1,6 @@
 extends SceneTree
 
 const MainScene = preload("res://scenes/main.tscn")
-const ADMIN_PIN := "MUPZO-TEST-7182"
-
 var passed := 0
 var failed := 0
 var watchdog: Timer
@@ -23,14 +21,11 @@ func _run() -> void:
 	_check("admin copy has a separate app identity", str(ProjectSettings.get_setting("application/config/name")) == "BUILD.IO ADMIN TEST")
 	_check("admin copy has an isolated save namespace", script_source.contains("user://buildio_admin_test.save"))
 	_check("admin access begins locked", not bool(game.get("_admin_authenticated")))
-	game.call("_show_admin_login")
-	var pin_input := game.get("_overlay").find_child("AdminPinInput", true, false) as LineEdit
-	_check("admin login masks the access code", pin_input != null and pin_input.secret)
-	_check("admin PIN field explicitly allows touch keyboard", pin_input != null and pin_input.virtual_keyboard_enabled and pin_input.virtual_keyboard_show_on_focus and pin_input.editable)
-	game.call("_verify_admin_pin", "WRONG-CODE")
-	_check("wrong code does not unlock admin tools", not bool(game.get("_admin_authenticated")))
-	game.call("_verify_admin_pin", ADMIN_PIN)
-	_check("correct code unlocks admin tools", bool(game.get("_admin_authenticated")))
+	game.call("_open_admin_panel")
+	var admin_input := game.get("_overlay").find_child("AdminPinInput", true, false)
+	_check("admin tools open without any text input", admin_input == null and bool(game.get("_admin_authenticated")))
+	var panel_buttons := game.get("_overlay").find_children("*", "Button", true, false)
+	_check("admin panel provides direct test controls", panel_buttons.size() >= 10)
 	game.call("_admin_unlock_all_maps")
 	_check("admin unlocks all seven maps", int(game.get("_unlocked_level")) == 7)
 	game.call("_admin_set_rebirths", 25)

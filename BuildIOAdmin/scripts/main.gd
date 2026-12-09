@@ -11,7 +11,6 @@ const MAP_COUNT := 7
 const REBIRTH_WINS_REQUIRED := 5
 const MATCHES_PER_INTERSTITIAL := 3
 const REWARDED_BOOST_DURATION := 15.0
-const ADMIN_ACCESS_PIN := "MUPZO-TEST-7182"
 const PLAYER_PLOT := Vector3(-32.0, 0.0, 32.0)
 const PLOT_POSITIONS := [
 	Vector3(-32.0, 0.0, 32.0),
@@ -1094,32 +1093,9 @@ func _play_sfx(sfx_name: String) -> void:
 	player.volume_db = linear_to_db(_sfx_volume)
 	player.play()
 
-func _show_admin_login() -> void:
-	var content := _create_overlay_content("ADMIN ACCESS", "Testovací kopie MUPZO STUDIOS. Zadej přístupový kód pro odemknutí nástrojů.")
-	var pin_input := LineEdit.new()
-	pin_input.name = "AdminPinInput"
-	pin_input.placeholder_text = "ADMIN ACCESS CODE"
-	pin_input.secret = true
-	pin_input.editable = true
-	pin_input.focus_mode = Control.FOCUS_ALL
-	pin_input.mouse_filter = Control.MOUSE_FILTER_STOP
-	pin_input.virtual_keyboard_enabled = true
-	pin_input.virtual_keyboard_show_on_focus = true
-	pin_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_DEFAULT
-	pin_input.max_length = 24
-	pin_input.custom_minimum_size = Vector2(0, 48)
-	pin_input.add_theme_font_size_override("font_size", 18)
-	pin_input.add_theme_stylebox_override("normal", _panel_style(Color("#fffdf2"), Color("#c8d5b7")))
-	content.add_child(pin_input)
-	_add_overlay_button(content, "ODEMKNOUT ADMIN PANEL", func(): _verify_admin_pin(pin_input.text))
-	_add_overlay_button(content, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
-
-func _verify_admin_pin(entered_pin: String) -> void:
-	if entered_pin != ADMIN_ACCESS_PIN:
-		_admin_authenticated = false
-		_toast("NEPLATNÝ ADMIN KÓD")
-		_show_admin_login()
-		return
+func _open_admin_panel() -> void:
+	# Samostatná /admin/ kopie je určená výhradně k testování.
+	# Přihlášení PINem je odstraněné, aby šly nástroje pohodlně otevřít i na iPhonu.
 	_admin_authenticated = true
 	_show_admin_panel()
 
@@ -1204,7 +1180,7 @@ func _show_main_menu() -> void:
 	_add_overlay_button(content, "MOJE POSTAVA", Callable(self, "_show_profile_menu"))
 	_add_overlay_button(content, "VYLEPŠENÍ", Callable(self, "_show_upgrade_menu"))
 	_add_overlay_button(content, "NASTAVENÍ", Callable(self, "_show_settings_menu"))
-	_add_overlay_button(content, "ADMIN / TEST TOOLS", Callable(self, "_show_admin_login"))
+	_add_overlay_button(content, "ADMIN / TEST TOOLS", Callable(self, "_open_admin_panel"))
 
 func _show_settings_menu(return_to_pause: bool = false) -> void:
 	_sound_settings_return_to_pause = return_to_pause
