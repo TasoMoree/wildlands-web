@@ -45,8 +45,10 @@ func _run() -> void:
 	_check("profile has a default player name", str(game.get("_player_name")) == "HRÁČ")
 	game.call("_show_profile_menu")
 	_check("profile menu has a name input", is_instance_valid(game.get("_profile_name_input")))
-	game.call("_commit_profile_changes", "QA BUILDER")
+	game.get("_profile_name_input").text = "DRAFT BUILDER"
 	game.call("_change_skin", 1)
+	_check("changing skin keeps the unsaved player name", str(game.get("_profile_name_input").text) == "DRAFT BUILDER")
+	game.call("_commit_profile_changes", "QA BUILDER")
 	_check("player can save a custom name", str(game.get("_player_name")) == "QA BUILDER")
 	_check("player can change character skin", int(game.get("_selected_skin")) == 1)
 	game.call("_show_main_menu")

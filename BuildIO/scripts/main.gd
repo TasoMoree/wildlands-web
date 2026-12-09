@@ -65,6 +65,7 @@ var _unlocked_level := 1
 var _player_skin_parts: Array = []
 var _player_name_label: Label3D
 var _profile_name_input: LineEdit
+var _profile_menu_active := false
 var _player_boost_time := 0.0
 var _chest_clock := 0.0
 var _boost_clock := 0.0
@@ -627,6 +628,7 @@ func _add_overlay_button(content: VBoxContainer, button_text: String, action: Ca
 	return button
 
 func _show_main_menu() -> void:
+	_profile_menu_active = false
 	_match_active = false
 	_joystick_direction = Vector2.ZERO
 	_joystick.visible = false
@@ -647,7 +649,9 @@ func _show_level_menu() -> void:
 	_add_overlay_button(content, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
 
 func _show_profile_menu() -> void:
-	_profile_draft_name = _player_name
+	if not _profile_menu_active:
+		_profile_draft_name = _player_name
+	_profile_menu_active = true
 	var content := _create_overlay_content("MOJE POSTAVA", "Vyber si vlastní jméno a barvu oblečení. Změny se uloží do profilu.")
 	var name_label := _label("JMÉNO HRÁČE", 15, Color("#31575a"))
 	content.add_child(name_label)
