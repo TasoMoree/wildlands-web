@@ -70,6 +70,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/wildlands-landmarks-0.6.4.zip" -d "$RUNNER_TEMP/wildlands-landmarks"
           LANDMARK_DIR="$RUNNER_TEMP/wildlands-landmarks/assets/sprites"
           test "$(find "$LANDMARK_DIR" -maxdepth 1 -type f -name 'wildlands_064_*.png' | wc -l)" -eq 5
+          chmod 644 "$LANDMARK_DIR"/*.png
           cp -a "$LANDMARK_DIR/." "$GITHUB_WORKSPACE/Wildlands_Godot_Native/assets/sprites/"
           python3 "$GITHUB_WORKSPACE/overrides/apply_world_expansion.py" "$GITHUB_WORKSPACE/Wildlands_Godot_Native"
           grep -q 'config/version="0.6.4"' "$GITHUB_WORKSPACE/Wildlands_Godot_Native/project.godot"
