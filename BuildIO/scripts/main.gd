@@ -10,6 +10,7 @@ const PLAYER_SPEED := 9.4
 const MAP_COUNT := 7
 const REBIRTH_WINS_REQUIRED := 5
 const MATCHES_PER_INTERSTITIAL := 3
+const PROFILE_SAVE_VERSION := 2
 const REWARDED_BOOST_DURATION := 15.0
 const PLAYER_PLOT := Vector3(-32.0, 0.0, 32.0)
 const PLOT_POSITIONS := [
@@ -1977,6 +1978,7 @@ func _toast(message: String) -> void:
 
 func _save_profile() -> void:
 	var file := ConfigFile.new()
+	file.set_value("profile", "save_version", PROFILE_SAVE_VERSION)
 	file.set_value("profile", "credits", _credits)
 	file.set_value("profile", "player_name", _player_name)
 	file.set_value("profile", "skin", _selected_skin)
@@ -1999,6 +2001,7 @@ func _load_profile() -> void:
 	var file := ConfigFile.new()
 	var result := file.load("user://buildio.save")
 	if result == OK:
+		var loaded_save_version := int(file.get_value("profile", "save_version", 0))
 		_credits = maxi(0, int(file.get_value("profile", "credits", 0)))
 		_player_name = str(file.get_value("profile", "player_name", "HRÁČ"))
 		_selected_skin = clampi(int(file.get_value("profile", "skin", 0)), 0, OUTFIT_COLORS.size() - 1)
@@ -2042,6 +2045,21 @@ func _load_profile() -> void:
 		_sfx_volume = 0.55
 		_wins_toward_rebirth.clear()
 		_upgrade_levels = {"speed":0, "build":0, "magnet":0}
+
+	if result == OK and int(file.get_value("profile", "save_version", 0)) < PROFILE_SAVE_VERSION:
+		# Pre-release browser saves could contain old map unlocks and demo rewarded-ad boosts.
+		# Start the public 1.0 progression cleanly while preserving name, outfit and sound settings.
+		_credits = 0
+		_unlocked_level = 1
+		_current_level = 1
+		_rebirths = 0
+		_wins_toward_rebirth.clear()
+		_matches_since_interstitial = 0
+		_ad_blocks_boost_time = 0.0
+		_ad_speed_boost_time = 0.0
+		_upgrade_levels = {"speed":0, "build":0, "magnet":0}
+
+	_save_profile()
 
 func _label(text_value: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
