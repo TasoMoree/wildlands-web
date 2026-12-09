@@ -22,7 +22,6 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout BUILD.IO Godot project
         uses: actions/checkout@v4
@@ -36,13 +35,13 @@ jobs:
           GODOT_VERSION="4.7.2"
           mkdir -p "$RUNNER_TEMP/godot" "$RUNNER_TEMP/export-templates"
           curl -L --fail --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION}-stable/Godot_v$GODOT_VERSION}-stable_linux.x86_64.zip" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" \
             -o "$RUNNER_TEMP/godot.zip"
           curl -L --fail --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION}-stable/Godot_v$GODOT_VERSION}-stable_export_templates.tpz" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" \
             -o "$RUNNER_TEMP/export_templates.tpz"
           unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
-          GODOT_BIN="$RUNNER_TEMP/godot/Godot_v$GODOT_VERSION}-stable_linux.x86_64"
+          GODOT_BIN="$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
           chmod +x "$GODOT_BIN"
           unzip -q "$RUNNER_TEMP/export_templates.tpz" -d "$RUNNER_TEMP/export-templates"
           VERSION_FILE="$(find "$RUNNER_TEMP/export-templates" -name version.txt -print -quit)"
@@ -51,7 +50,7 @@ jobs:
             exit 1
           fi
           TEMPLATE_SOURCE="$(dirname "$VERSION_FILE")"
-          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/$GODOT_VERSION}.stable"
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
           mkdir -p "$TEMPLATE_DIR"
           cp -a "$TEMPLATE_SOURCE"/. "$TEMPLATE_DIR"/
           echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
@@ -80,7 +79,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          name: buildio-pages-${{github.run_id }}-${{github.run_attempt }}
+          name: buildio-pages
           path: public
 
       - name: Allow Pages metadata to propagate
@@ -90,17 +89,17 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
         with:
-          artifact_name: buildio-pages-${{github.run_id }}-${{github.run_attempt }}
+          artifact_name: buildio-pages
 
       - name: Verify published Web game
         shell: bash
         env:
-          SITE_URL: ${{steps.deployment.outputs.page_url }}
+          SITE_URL: https://tasomoree.github.io/wildlands-web
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --location --retry 8 --retry-delay 5 --retry-connrefused "$SITE_URL" -o "$RUNNER_TEMP/live-index.html"
           grep -qi "godot" "$RUNNER_TEMP/live-index.html"
           grep -q "index.wasm" "$RUNNER_TEMP/live-index.html"
-          curl --fail --silent --show-error --head "$SITE_URL%/}/index.wasm"
-          curl --fail --silent --show-error --head "$SITE_URL%/}/index.pck"
+          curl --fail --silent --show-error --head "$SITE_URL/index.wasm"
+          curl --fail --silent --show-error --head "$SITE_URL/index.pck"
           echo "BUILD.IO live Web game verified at $SITE_URL"
