@@ -45,10 +45,10 @@ func _run() -> void:
 	var player: Variant = game.get("_player")
 	_check("player character is created", is_instance_valid(player))
 	var bots_value: Variant = game.get("_bots")
-	var bot_count := bots_value.size() if typeof(bots_value) == TYPE_ARRAY else 0
+	var bot_count: int = bots_value.size() if typeof(bots_value) == TYPE_ARRAY else 0
 	_check("three bot builders are created", bot_count == 3)
 	var pickups_value: Variant = game.get("_pickups")
-	var pickup_count := pickups_value.size() if typeof(pickups_value) == TYPE_ARRAY else 0
+	var pickup_count: int = pickups_value.size() if typeof(pickups_value) == TYPE_ARRAY else 0
 	_check("arena starts with collectible blocks", pickup_count >= 30)
 
 	var house_value: Variant = game.get("_player_house")

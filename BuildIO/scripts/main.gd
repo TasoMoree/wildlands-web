@@ -258,7 +258,7 @@ func _create_bench(point: Vector3, rotation_y: float) -> void:
 func _build_plots() -> void:
 	var names := ["TVŮJ POZEMEK", "MIA", "MAX", "LEO"]
 	for i in range(PLOT_POSITIONS.size()):
-		var plot := PLOT_POSITIONS[i]
+		var plot: Vector3 = PLOT_POSITIONS[i]
 		var color: Color = HOUSE_COLORS[i]
 		var root := Node3D.new()
 		root.position = plot
@@ -586,7 +586,7 @@ func _spawn_pickup() -> void:
 	root.position = point + Vector3(0, 0.70, 0)
 	root.name = "GoldenBlock" if golden else "BuildBlock"
 	_world_root.add_child(root)
-	var color := Color("#ffd451") if golden else BLOCK_COLORS[_rng.randi_range(0, BLOCK_COLORS.size() - 1)]
+	var color: Color = Color("#ffd451") if golden else BLOCK_COLORS[_rng.randi_range(0, BLOCK_COLORS.size() - 1)]
 	_add_box(root, Vector3(0.88, 0.88, 0.88), Vector3.ZERO, _mat(color, 0.28, 0.05, color.darkened(0.2)), Vector3(14, 14, 14))
 	_add_box(root, Vector3(0.91, 0.12, 0.91), Vector3(0, 0.0, 0), _mat(color.lightened(0.18)), Vector3.ZERO)
 	_add_cylinder(root, 0.62, 0.06, Vector3(0, -0.50, 0), _mat(Color(1.0, 1.0, 1.0, 0.18), 0.3, 0.0, color))
