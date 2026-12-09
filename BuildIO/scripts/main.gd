@@ -10,7 +10,9 @@ const PLAYER_SPEED := 9.4
 const MAP_COUNT := 7
 const REBIRTH_WINS_REQUIRED := 5
 const MATCHES_PER_INTERSTITIAL := 3
-const PROFILE_SAVE_VERSION := 2
+const PROFILE_SAVE_VERSION := 3
+const PROFILE_SAVE_PATH := "user://buildio_public_v1.save"
+const LEGACY_PROFILE_SAVE_PATH := "user://buildio.save"
 const REWARDED_BOOST_DURATION := 15.0
 const PLAYER_PLOT := Vector3(-32.0, 0.0, 32.0)
 const PLOT_POSITIONS := [
@@ -1239,6 +1241,13 @@ func _cancel_rewarded_ad() -> void:
 	_show_reward_menu()
 
 func _show_level_menu() -> void:
+	if _match_active:
+		_match_paused = true
+		_joystick_direction = Vector2.ZERO
+		_joystick.visible = false
+		_hint_label.visible = false
+		_steal_button.visible = false
+		_pause_button.visible = false
 	var content := _create_overlay_content("VÝBĚR MAPY", "Vyhrávej postupně nové mapy. Každá další má těžší soupeře.")
 	for level_id in range(1, MAP_COUNT + 1):
 		var map_label := "LEVEL %d  •  %s  •  %s" % [level_id, _level_name(level_id), _level_difficulty(level_id)]
@@ -1995,13 +2004,16 @@ func _save_profile() -> void:
 	file.set_value("profile", "upgrade_speed", _upgrade_level("speed"))
 	file.set_value("profile", "upgrade_build", _upgrade_level("build"))
 	file.set_value("profile", "upgrade_magnet", _upgrade_level("magnet"))
-	file.save("user://buildio.save")
+	file.save(PROFILE_SAVE_PATH)
 
 func _load_profile() -> void:
 	var file := ConfigFile.new()
-	var result := file.load("user://buildio.save")
+	var result := file.load(PROFILE_SAVE_PATH)
+	var migrated_legacy_profile := false
+	if result != OK:
+		result = file.load(LEGACY_PROFILE_SAVE_PATH)
+		migrated_legacy_profile = result == OK
 	if result == OK:
-		var loaded_save_version := int(file.get_value("profile", "save_version", 0))
 		_credits = maxi(0, int(file.get_value("profile", "credits", 0)))
 		_player_name = str(file.get_value("profile", "player_name", "HRÁČ"))
 		_selected_skin = clampi(int(file.get_value("profile", "skin", 0)), 0, OUTFIT_COLORS.size() - 1)
@@ -2046,9 +2058,9 @@ func _load_profile() -> void:
 		_wins_toward_rebirth.clear()
 		_upgrade_levels = {"speed":0, "build":0, "magnet":0}
 
-	if result == OK and int(file.get_value("profile", "save_version", 0)) < PROFILE_SAVE_VERSION:
-		# Pre-release browser saves could contain old map unlocks and demo rewarded-ad boosts.
-		# Start the public 1.0 progression cleanly while preserving name, outfit and sound settings.
+	if migrated_legacy_profile or (result == OK and int(file.get_value("profile", "save_version", 0)) < PROFILE_SAVE_VERSION):
+		# Old browser saves may contain pre-release map unlocks, credits and demo-ad boosts.
+		# Start a clean public progression while preserving name, outfit and sound settings.
 		_credits = 0
 		_unlocked_level = 1
 		_current_level = 1

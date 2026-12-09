@@ -25,6 +25,8 @@
 - Online multiplayer is not represented by the AI players; it needs a real networking and matchmaking service and is a separate release milestone.
 - Demo shop, fake ad views, and simulated purchases are intentionally hidden from the player-facing menu. No payments or advertising are active in this version.
 - Player progress is saved locally in the browser on that device. It is not synced between devices.
+- The first launch of the public v1 save namespace migrates player name, outfit and sound preferences, but resets all pre-release test progress, unlocked maps, credits, upgrades and temporary demo boosts.
+- Opening map selection during an active match freezes the timer and gameplay controls until the player resumes or starts another map.
 - The first launch after the public 1.0 save migration resets pre-release test progression and temporary demo-ad boosts to a clean start; player name, outfit and sound settings are preserved.
 
 ## Performance and testing
