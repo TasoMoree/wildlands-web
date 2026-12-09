@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "BuildIO/**"
+      - "BuildIOAdmin/**"
       - ".github/workflows/buildio-web.yml"
   workflow_dispatch:
 
@@ -63,6 +64,14 @@ jobs:
         run: |
           "$GODOT_BIN" --headless --path BuildIO --script res://tests/qa_smoke.gd
 
+      - name: Import and validate BUILD.IO admin test copy
+        run: |
+          "$GODOT_BIN" --headless --editor --path BuildIOAdmin --quit
+
+      - name: Run admin access QA checks
+        run: |
+          "$GODOT_BIN" --headless --path BuildIOAdmin --script res://tests/qa_admin_smoke.gd
+
       - name: Export mobile-friendly Web build
         shell: bash
         run: |
@@ -75,6 +84,15 @@ jobs:
           test -s public/index.pck
           echo "BUILD.IO Web export:"
           ls -lh public/index.html public/index.js public/index.wasm public/index.pck
+
+          mkdir -p public/admin
+          "$GODOT_BIN" --headless --path BuildIOAdmin --export-release "Web" "$GITHUB_WORKSPACE/public/admin/index.html"
+          test -s public/admin/index.html
+          test -s public/admin/index.js
+          test -s public/admin/index.wasm
+          test -s public/admin/index.pck
+          echo "BUILD.IO Admin test export:"
+          ls -lh public/admin/index.html public/admin/index.js public/admin/index.wasm public/admin/index.pck
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
@@ -102,4 +120,10 @@ jobs:
           grep -q "index.wasm" "$RUNNER_TEMP/live-index.html"
           curl --fail --silent --show-error --head "$SITE_URL/index.wasm"
           curl --fail --silent --show-error --head "$SITE_URL/index.pck"
+          curl --fail --silent --show-error --location "$SITE_URL/admin/" -o "$RUNNER_TEMP/admin-index.html"
+          grep -qi "godot" "$RUNNER_TEMP/admin-index.html"
+          grep -q "index.wasm" "$RUNNER_TEMP/admin-index.html"
+          curl --fail --silent --show-error --head "$SITE_URL/admin/index.wasm"
+          curl --fail --silent --show-error --head "$SITE_URL/admin/index.pck"
           echo "BUILD.IO live Web game verified at $SITE_URL"
+          echo "BUILD.IO admin test copy verified at $SITE_URL/admin/"
