@@ -314,3 +314,17 @@
 -		draw_rect(Rect2(Vector2(x+10,76),Vector2((width-20)*hp_ratio,7)),Color("#de6656"),true)
 +		draw_rect(Rect2(Vector2(x+10,129),Vector2(width-20,7)),Color("#493a36"),true)
 +		draw_rect(Rect2(Vector2(x+10,129),Vector2((width-20)*hp_ratio,7)),Color("#de6656"),true)
+ 	var nearby := GameState.nearby_npc()
+ 	if not nearby.is_empty():
+ 		_draw_text(Vector2(size.x*0.5-85, size.y-218),"E: %s" % str(nearby["name"]),11,Color("#fff1c9"),HORIZONTAL_ALIGNMENT_CENTER,170)
+--- a/project.godot
++++ b/project.godot
+@@ -4,7 +4,7 @@
+ 
+ [application]
+ config/name="Wildlands"
+-config/version="0.6.1"
++config/version="0.6.2"
+ config/icon="res://assets/icon.svg"
+ config/description="Mobile-first single-player fantasy survival adventure by MUPZO STUDIOS."
+ run/main_scene="res://scenes/main.tscn"
