@@ -4,15 +4,19 @@ const JoystickScript = preload("res://scripts/virtual_joystick.gd")
 const Rules = preload("res://scripts/game_rules.gd")
 
 const MATCH_LENGTH := 120.0
-const ARENA_HALF := 36.0
-const PICKUP_TARGET := 42
-const PLAYER_SPEED := 8.7
-const PLAYER_PLOT := Vector3(-16.0, 0.0, 16.0)
+const ARENA_HALF := 54.0
+const PICKUP_TARGET := 72
+const PLAYER_SPEED := 9.4
+const PLAYER_PLOT := Vector3(-32.0, 0.0, 32.0)
 const PLOT_POSITIONS := [
-	Vector3(-16.0, 0.0, 16.0),
-	Vector3(16.0, 0.0, 16.0),
-	Vector3(-16.0, 0.0, -16.0),
-	Vector3(16.0, 0.0, -16.0)
+	Vector3(-32.0, 0.0, 32.0),
+	Vector3(32.0, 0.0, 32.0),
+	Vector3(-32.0, 0.0, -32.0),
+	Vector3(32.0, 0.0, -32.0),
+	Vector3(0.0, 0.0, 40.0),
+	Vector3(40.0, 0.0, 0.0),
+	Vector3(0.0, 0.0, -40.0),
+	Vector3(-40.0, 0.0, 0.0)
 ]
 const HOUSE_SLOTS := [
 	Vector2(-1.5, -1.5), Vector2(-0.5, -1.5), Vector2(0.5, -1.5), Vector2(1.5, -1.5),
@@ -20,10 +24,12 @@ const HOUSE_SLOTS := [
 	Vector2(-0.5, 1.5), Vector2(-1.5, 1.5), Vector2(-1.5, 0.5), Vector2(-1.5, -0.5)
 ]
 const OUTFIT_COLORS := [
-	Color("#35a7a0"), Color("#f29f58"), Color("#758be8"), Color("#b17ed5")
+	Color("#35a7a0"), Color("#f29f58"), Color("#758be8"), Color("#b17ed5"),
+	Color("#e16f78"), Color("#e0bd54"), Color("#55a8ce"), Color("#86bd72")
 ]
 const HOUSE_COLORS := [
-	Color("#83c78a"), Color("#f3b36b"), Color("#83aee8"), Color("#cc91d4")
+	Color("#83c78a"), Color("#f3b36b"), Color("#83aee8"), Color("#cc91d4"),
+	Color("#e28b91"), Color("#ddc76e"), Color("#72b8d0"), Color("#9fc77b")
 ]
 const BLOCK_COLORS := [
 	Color("#40c6b7"), Color("#f3b84d"), Color("#ef806e"), Color("#8c9feb"), Color("#e8e7d5")
@@ -61,6 +67,9 @@ var _credits_label: Label
 var _leaderboard_label: Label
 var _hint_label: Label
 var _toast_label: Label
+var _steal_button: Button
+var _steal_target_index := -1
+var _steal_cooldown := 0.0
 var _toast_time := 0.0
 
 func _ready() -> void:
@@ -81,6 +90,8 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _steal_cooldown > 0.0:
+		_steal_cooldown = maxf(0.0, _steal_cooldown - delta)
 	_update_camera(delta)
 	_update_pickup_animation(delta)
 	if _toast_time > 0.0:
@@ -156,21 +167,21 @@ func _build_world() -> void:
 	_world_root.add_child(sunlight)
 
 	var ground := PlaneMesh.new()
-	ground.size = Vector2(76.0, 76.0)
+	ground.size = Vector2(112.0, 112.0)
 	var floor_mesh := MeshInstance3D.new()
 	floor_mesh.mesh = ground
 	floor_mesh.material_override = _mat(Color("#7fc66c"))
 	floor_mesh.position.y = -0.04
 	_world_root.add_child(floor_mesh)
 
-	_add_box(_world_root, Vector3(76.0, 0.24, 3.8), Vector3(0, 0.04, 0), _mat(Color("#d7c7a2")))
-	_add_box(_world_root, Vector3(3.8, 0.25, 76.0), Vector3(0, 0.05, 0), _mat(Color("#d7c7a2")))
-	_add_box(_world_root, Vector3(76.0, 0.02, 0.12), Vector3(0, 0.18, 0), _mat(Color("#fff0c8")))
-	_add_box(_world_root, Vector3(0.12, 0.02, 76.0), Vector3(0, 0.19, 0), _mat(Color("#fff0c8")))
+	_add_box(_world_root, Vector3(112.0, 0.24, 3.8), Vector3(0, 0.04, 0), _mat(Color("#d7c7a2")))
+	_add_box(_world_root, Vector3(3.8, 0.25, 112.0), Vector3(0, 0.05, 0), _mat(Color("#d7c7a2")))
+	_add_box(_world_root, Vector3(112.0, 0.02, 0.12), Vector3(0, 0.18, 0), _mat(Color("#fff0c8")))
+	_add_box(_world_root, Vector3(0.12, 0.02, 112.0), Vector3(0, 0.19, 0), _mat(Color("#fff0c8")))
 
 	for side in [-1.0, 1.0]:
-		_add_box(_world_root, Vector3(76.0, 0.8, 0.7), Vector3(0, 0.35, side * 37.6), _mat(Color("#4e9e63")))
-		_add_box(_world_root, Vector3(0.7, 0.8, 76.0), Vector3(side * 37.6, 0.35, 0), _mat(Color("#4e9e63")))
+		_add_box(_world_root, Vector3(112.0, 0.8, 0.7), Vector3(0, 0.35, side * 55.6), _mat(Color("#4e9e63")))
+		_add_box(_world_root, Vector3(0.7, 0.8, 112.0), Vector3(side * 55.6, 0.35, 0), _mat(Color("#4e9e63")))
 
 	_build_fountain()
 	_build_decorations()
@@ -188,8 +199,8 @@ func _build_fountain() -> void:
 		_add_sphere(_world_root, 0.38, point + Vector3(0, 0.32, 0), _mat(Color("#f2a76e") if i % 2 == 0 else Color("#81b9de")))
 
 func _build_decorations() -> void:
-	for i in range(46):
-		var point := Vector3(_rng.randf_range(-34.0, 34.0), 0.0, _rng.randf_range(-34.0, 34.0))
+	for i in range(72):
+		var point := Vector3(_rng.randf_range(-50.0, 50.0), 0.0, _rng.randf_range(-50.0, 50.0))
 		if absf(point.x) < 17.5 and absf(point.z) < 17.5:
 			continue
 		var blocked := false
@@ -200,20 +211,20 @@ func _build_decorations() -> void:
 		if not blocked:
 			_create_tree(point, _rng.randf_range(0.78, 1.18))
 
-	for i in range(20):
-		var point := Vector3(_rng.randf_range(-30.0, 30.0), 0.0, _rng.randf_range(-30.0, 30.0))
+	for i in range(30):
+		var point := Vector3(_rng.randf_range(-47.0, 47.0), 0.0, _rng.randf_range(-47.0, 47.0))
 		if absf(point.x) < 7.0 and absf(point.z) < 7.0:
 			continue
 		if _is_near_plot(point, 6.5):
 			continue
 		_add_sphere(_world_root, _rng.randf_range(0.34, 0.68), point + Vector3(0, 0.25, 0), _mat(Color("#7eae67") if i % 2 == 0 else Color("#d6b77b")))
 
-	for i in range(12):
-		var x := -29.0 + float(i) * 5.2
+	for i in range(18):
+		var x := -45.0 + float(i) * 5.3
 		_create_lamp(Vector3(x, 0.0, -2.6))
 		_create_lamp(Vector3(x, 0.0, 2.6))
-	for i in range(6):
-		var z := -25.0 + float(i) * 10.0
+	for i in range(9):
+		var z := -40.0 + float(i) * 10.0
 		_create_bench(Vector3(-5.0, 0.0, z), 0.0)
 		_create_bench(Vector3(5.0, 0.0, z), 0.0)
 
@@ -256,7 +267,7 @@ func _create_bench(point: Vector3, rotation_y: float) -> void:
 		_add_box(bench, Vector3(0.15, 0.7, 0.16), Vector3(x, 0.35, 0), _mat(Color("#606d65")))
 
 func _build_plots() -> void:
-	var names := ["TVŮJ POZEMEK", "MIA", "MAX", "LEO"]
+	var names := ["TVŮJ POZEMEK", "MIA", "MAX", "LEO", "NOVA", "TOBI", "KIKI", "REX"]
 	for i in range(PLOT_POSITIONS.size()):
 		var plot: Vector3 = PLOT_POSITIONS[i]
 		var color: Color = HOUSE_COLORS[i]
@@ -296,20 +307,26 @@ func _build_plots() -> void:
 			_bots.append({"plot": plot, "house": house})
 
 func _build_competitors() -> void:
+	var bot_names := ["MIA", "MAX", "LEO", "NOVA", "TOBI", "KIKI", "REX"]
 	_player = _create_character("YOU", OUTFIT_COLORS[0], true)
-	_player.position = PLAYER_PLOT + Vector3(0.0, 0.0, 6.0)
-	for i in range(3):
+	_player.position = _spawn_near_plot(PLAYER_PLOT)
+	for i in range(PLOT_POSITIONS.size() - 1):
 		var bot: Dictionary = _bots[i]
-		var node := _create_character(str(["MIA", "MAX", "LEO"][i]), OUTFIT_COLORS[i + 1], false)
-		node.position = PLOT_POSITIONS[i + 1] + Vector3(0.0, 0.0, 6.0)
+		var node := _create_character(bot_names[i], OUTFIT_COLORS[i + 1], false)
+		node.position = _spawn_near_plot(PLOT_POSITIONS[i + 1])
 		bot["node"] = node
 		bot["score"] = 0
 		bot["carried"] = 0
 		bot["target"] = Vector3.ZERO
 		bot["build_clock"] = 0.0
-		bot["speed"] = 6.2 + float(i) * 0.45
+		bot["speed"] = 6.6 + float(i) * 0.22
 		bot["has_target"] = false
+		bot["steal_clock"] = _rng.randf_range(1.0, 3.0)
 		_bots[i] = bot
+
+func _spawn_near_plot(plot: Vector3) -> Vector3:
+	var inward := Vector3(plot.x, 0.0, plot.z).normalized()
+	return plot - inward * 6.2
 
 func _create_character(display_name: String, outfit: Color, is_player: bool) -> CharacterBody3D:
 	var character := CharacterBody3D.new()
@@ -394,10 +411,10 @@ func _build_ui() -> void:
 	leaderboard_panel.anchor_top = 0.0
 	leaderboard_panel.anchor_right = 1.0
 	leaderboard_panel.anchor_bottom = 0.0
-	leaderboard_panel.offset_left = -192
+	leaderboard_panel.offset_left = -196
 	leaderboard_panel.offset_top = 96
 	leaderboard_panel.offset_right = -16
-	leaderboard_panel.offset_bottom = 226
+	leaderboard_panel.offset_bottom = 304
 	leaderboard_panel.add_theme_stylebox_override("panel", _panel_style(Color(0.08, 0.18, 0.20, 0.78), Color("#d5d9bb")))
 	_ui_root.add_child(leaderboard_panel)
 	_leaderboard_label = _label("POŘADÍ\n1  TY  ·  0\n2  MIA · 0\n3  MAX · 0\n4  LEO · 0", 14, Color("#fff5dd"))
@@ -417,7 +434,7 @@ func _build_ui() -> void:
 	_joystick.direction_changed.connect(_on_joystick_changed)
 	_ui_root.add_child(_joystick)
 
-	_hint_label = _label("SBÍREJ KOSTKY  •  VRAŤ SE NA POZEMEK  •  POSTAV NEJVĚTŠÍ DŮM", 13, Color("#fff8df"))
+	_hint_label = _label("SBÍREJ KOSTKY  •  VRAŤ SE NA POZEMEK  •  OKRÁDEJ SOUPEŘE", 13, Color("#fff8df"))
 	_hint_label.anchor_left = 0.20
 	_hint_label.anchor_top = 1.0
 	_hint_label.anchor_right = 0.80
@@ -437,6 +454,26 @@ func _build_ui() -> void:
 	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ui_root.add_child(_toast_label)
+
+	_steal_button = Button.new()
+	_steal_button.text = "KRÁST\nPŘIBLIŽ SE"
+	_steal_button.anchor_left = 1.0
+	_steal_button.anchor_top = 1.0
+	_steal_button.anchor_right = 1.0
+	_steal_button.anchor_bottom = 1.0
+	_steal_button.offset_left = -174
+	_steal_button.offset_top = -112
+	_steal_button.offset_right = -18
+	_steal_button.offset_bottom = -22
+	_steal_button.custom_minimum_size = Vector2(156, 90)
+	_steal_button.add_theme_font_size_override("font_size", 18)
+	_steal_button.add_theme_color_override("font_color", Color("#fff9e8"))
+	_steal_button.add_theme_stylebox_override("normal", _panel_style(Color("#d86a45"), Color("#f5d6aa")))
+	_steal_button.add_theme_stylebox_override("hover", _panel_style(Color("#e47c51"), Color("#ffffff")))
+	_steal_button.add_theme_stylebox_override("pressed", _panel_style(Color("#ae4e37"), Color("#ffffff")))
+	_steal_button.pressed.connect(_on_steal_pressed)
+	_ui_root.add_child(_steal_button)
+	_steal_button.visible = false
 	_joystick.visible = false
 	_hint_label.visible = false
 
@@ -446,7 +483,7 @@ func _on_joystick_changed(value: Vector2) -> void:
 func _show_start_overlay() -> void:
 	_show_overlay(
 		"BUILD.IO",
-		"SBÍREJ STAVEBNÍ KOSTKY A POSTAV NEJVĚTŠÍ DŮM!\n\nMáš 2 minuty. Běž po barevných kostkách, zlatá kostka má hodnotu tří. Vrať se na svůj zelený pozemek a dům se začne stavět automaticky.\n\nHRAJEŠ PROTI 3 STAVITELŮM • OVLÁDÁNÍ JOYSTICKEM",
+		"SBÍREJ STAVEBNÍ KOSTKY A POSTAV NEJVĚTŠÍ DŮM!\n\nMáš 2 minuty na větší mapě. Zlatá kostka má hodnotu tří. Vrať se na svůj pozemek a dům se začne stavět automaticky.\n\nHRAJEŠ PROTI 7 STAVITELŮM. Přibliž se k soupeři a tlačítkem KRÁST mu seber až 2 kostky z toho, co právě nese. Pozor — soupeři mohou okrást i tebe!\n\nOVLÁDÁNÍ JOYSTICKEM",
 		"ZAČÍT ZÁVOD",
 		_begin_match
 	)
@@ -505,9 +542,11 @@ func _begin_match() -> void:
 	_carried_blocks = 0
 	_player_build_clock = 0.0
 	_spawn_clock = 0.0
-	_player.global_position = PLAYER_PLOT + Vector3(0.0, 0.0, 6.0)
+	_player.global_position = _spawn_near_plot(PLAYER_PLOT)
 	_player.velocity = Vector3.ZERO
 	_player_house = _reset_house(_player_house)
+	_steal_cooldown = 0.0
+	_steal_target_index = -1
 	for i in range(_bots.size()):
 		var bot: Dictionary = _bots[i]
 		bot["score"] = 0
@@ -516,8 +555,9 @@ func _begin_match() -> void:
 		bot["has_target"] = false
 		bot["build_clock"] = 0.0
 		bot["returning"] = false
+		bot["steal_clock"] = _rng.randf_range(1.0, 3.0)
 		var node: Node3D = bot["node"]
-		node.global_position = bot["plot"] + Vector3(0.0, 0.0, 6.0)
+		node.global_position = _spawn_near_plot(bot["plot"])
 		bot["house"] = _reset_house(bot["house"])
 		_bots[i] = bot
 	_clear_pickups()
@@ -525,7 +565,9 @@ func _begin_match() -> void:
 		_spawn_pickup()
 	_joystick.visible = true
 	_hint_label.visible = true
-	_toast("Sbírej barevné kostky. Zlatá má hodnotu 3!")
+	_steal_button.visible = true
+	_toast("Sbírej kostky — a když budeš blízko, okraď soupeře!")
+	_update_steal_ui()
 	_update_hud()
 
 func _reset_house(house: Dictionary) -> Dictionary:
@@ -545,6 +587,8 @@ func _finish_match() -> void:
 	_joystick_direction = Vector2.ZERO
 	_joystick.visible = false
 	_hint_label.visible = false
+	_steal_button.visible = false
+	_steal_target_index = -1
 	var entries: Array = [{"name":"TY", "score":int(_player_house.get("count", 0)), "is_player":true}]
 	for bot in _bots:
 		var house: Dictionary = bot["house"]
@@ -574,7 +618,7 @@ func _spawn_pickup() -> void:
 	var attempts := 0
 	while attempts < 50:
 		attempts += 1
-		point = Vector3(_rng.randf_range(-32.0, 32.0), 0.0, _rng.randf_range(-32.0, 32.0))
+		point = Vector3(_rng.randf_range(-49.0, 49.0), 0.0, _rng.randf_range(-49.0, 49.0))
 		if _is_near_plot(point, 6.0):
 			continue
 		if point.length() < 5.0:
@@ -673,6 +717,7 @@ func _update_bots(delta: float) -> void:
 		var plot: Vector3 = bot["plot"]
 		var carried := int(bot["carried"])
 		var returning := bool(bot.get("returning", false))
+		bot["steal_clock"] = maxf(0.0, float(bot.get("steal_clock", 0.0)) - delta)
 		if carried >= 6:
 			returning = true
 		if returning:
@@ -705,8 +750,65 @@ func _update_bots(delta: float) -> void:
 					_move_bot(node, direction, float(bot["speed"]), delta)
 			elif int(bot["carried"]) > 0:
 				returning = true
+		if float(bot["steal_clock"]) <= 0.0 and _carried_blocks > 0 and node.global_position.distance_to(_player.global_position) <= 2.6:
+			_carried_blocks -= 1
+			bot["carried"] = int(bot["carried"]) + 1
+			bot["steal_clock"] = 4.5
+			_toast("%s TI UKRADL KOSTKU!" % str(node.name))
+			if int(bot["carried"]) >= 6:
+				returning = true
 		bot["returning"] = returning
 		_bots[i] = bot
+
+func _find_nearest_bot_to_rob(from_position: Vector3) -> int:
+	var best_index := -1
+	var best_distance := 4.2
+	for i in range(_bots.size()):
+		var bot: Dictionary = _bots[i]
+		if int(bot.get("carried", 0)) <= 0:
+			continue
+		var node: Node3D = bot["node"]
+		var distance := from_position.distance_to(node.global_position)
+		if distance <= best_distance:
+			best_distance = distance
+			best_index = i
+	return best_index
+
+func _update_steal_ui() -> void:
+	if not is_instance_valid(_steal_button):
+		return
+	if not _match_active:
+		_steal_button.visible = false
+		_steal_target_index = -1
+		return
+	_steal_button.visible = true
+	_steal_target_index = _find_nearest_bot_to_rob(_player.global_position)
+	if _steal_target_index >= 0:
+		var target: Dictionary = _bots[_steal_target_index]
+		var available := mini(2, int(target.get("carried", 0)))
+		_steal_button.text = "UKRÁST\n%d KOSTKY" % available
+		_steal_button.disabled = _steal_cooldown > 0.0
+	else:
+		_steal_button.text = "KRÁST\nPŘIBLIŽ SE"
+		_steal_button.disabled = true
+
+func _on_steal_pressed() -> void:
+	if not _match_active or _steal_cooldown > 0.0:
+		return
+	var target_index := _find_nearest_bot_to_rob(_player.global_position)
+	if target_index < 0:
+		_update_steal_ui()
+		return
+	var bot: Dictionary = _bots[target_index]
+	var amount := mini(2, int(bot.get("carried", 0)))
+	if amount <= 0:
+		return
+	bot["carried"] = int(bot["carried"]) - amount
+	_bots[target_index] = bot
+	_carried_blocks += amount
+	_steal_cooldown = 1.6
+	_toast("UKRADL JSI %d KOSTKY OD %s!" % [amount, str(bot["node"].name)])
+	_update_hud()
 
 func _move_bot(node: Node3D, direction: Vector3, speed: float, delta: float) -> void:
 	if direction.length() < 0.05:
@@ -779,6 +881,7 @@ func _update_hud() -> void:
 		var marker := "▶ " if bool(ranked[i].get("is_player", false)) else ""
 		lines += "%d. %s%s  %d\n" % [i + 1, marker, str(ranked[i]["name"]), int(ranked[i]["score"])]
 	_leaderboard_label.text = lines
+	_update_steal_ui()
 
 func _toast(message: String) -> void:
 	if is_instance_valid(_toast_label):
