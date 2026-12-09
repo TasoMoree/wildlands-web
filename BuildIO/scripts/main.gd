@@ -7,6 +7,8 @@ const MATCH_LENGTH := 120.0
 const ARENA_HALF := 54.0
 const PICKUP_TARGET := 72
 const PLAYER_SPEED := 9.4
+const MAP_COUNT := 7
+const REBIRTH_WINS_REQUIRED := 5
 const PLAYER_PLOT := Vector3(-32.0, 0.0, 32.0)
 const PLOT_POSITIONS := [
 	Vector3(-32.0, 0.0, 32.0),
@@ -62,6 +64,10 @@ var _profile_draft_name := "HRÁČ"
 var _selected_skin := 0
 var _current_level := 1
 var _unlocked_level := 1
+var _rebirths := 0
+var _wins_toward_rebirth: Array = []
+var _upgrade_levels: Dictionary = {"speed":0, "build":0, "magnet":0}
+var _last_rebirth_awarded := false
 var _player_skin_parts: Array = []
 var _player_name_label: Label3D
 var _profile_name_input: LineEdit
@@ -87,6 +93,110 @@ var _steal_button: Button
 var _steal_target_index := -1
 var _steal_cooldown := 0.0
 var _toast_time := 0.0
+
+func _level_name(level_id: int) -> String:
+	match level_id:
+		1: return "ZELENÝ PARK"
+		2: return "POUŠTNÍ OÁZA"
+		3: return "LEDOVÉ KRÁLOVSTVÍ"
+		4: return "LÁVOVÉ ÚDOLÍ"
+		5: return "CUKROVÁ ZEMĚ"
+		6: return "HLUBOKÁ DŽUNGLE"
+		7: return "OBLAČNÉ MĚSTO"
+		_: return "NEZNÁMÁ MAPA"
+
+func _level_difficulty(level_id: int) -> String:
+	match level_id:
+		1: return "LEHKÝ"
+		2: return "LEHKÝ+"
+		3: return "NORMÁLNÍ"
+		4: return "NORMÁLNÍ+"
+		5: return "TĚŽKÝ"
+		6: return "HODNĚ TĚŽKÝ"
+		7: return "EXPERT"
+		_: return ""
+
+func _map_ground_color() -> Color:
+	match _current_level:
+		2: return Color("#e3c47e")
+		3: return Color("#dcecf2")
+		4: return Color("#50545f")
+		5: return Color("#a9dda7")
+		6: return Color("#4c9a54")
+		7: return Color("#8bc9e8")
+		_: return Color("#59bd4d")
+
+func _map_background_color() -> Color:
+	match _current_level:
+		2: return Color("#edcf91")
+		3: return Color("#b5d8e8")
+		4: return Color("#403c50")
+		5: return Color("#f0c7dc")
+		6: return Color("#315d49")
+		7: return Color("#abd9f2")
+		_: return Color("#8ac8e7")
+
+func _map_edge_color() -> Color:
+	match _current_level:
+		2: return Color("#c4a060")
+		3: return Color("#a9c8d6")
+		4: return Color("#343946")
+		5: return Color("#e7a9c8")
+		6: return Color("#367c47")
+		7: return Color("#73add1")
+		_: return Color("#d7c7a2")
+
+func _map_border_color() -> Color:
+	match _current_level:
+		2: return Color("#a87942")
+		3: return Color("#769eb5")
+		4: return Color("#292d3b")
+		5: return Color("#e58bb3")
+		6: return Color("#28633b")
+		7: return Color("#5699c7")
+		_: return Color("#448d3e")
+
+func _map_path_color() -> Color:
+	match _current_level:
+		2: return Color("#f6e5bb")
+		3: return Color("#b8d6e5")
+		4: return Color("#74717a")
+		5: return Color("#ffd5e6")
+		6: return Color("#a9d18c")
+		7: return Color("#c9e8f8")
+		_: return Color("#b9dca7")
+
+func _map_plot_color() -> Color:
+	match _current_level:
+		2: return Color("#ead2a4")
+		3: return Color("#c4e0ea")
+		4: return Color("#77717a")
+		5: return Color("#f5d6e3")
+		6: return Color("#8dbd77")
+		7: return Color("#c0e0f0")
+		_: return Color("#b8d69b")
+
+func _upgrade_level(stat_name: String) -> int:
+	return int(_upgrade_levels.get(stat_name, 0))
+
+func _upgrade_max(stat_name: String) -> int:
+	match stat_name:
+		"speed": return 5
+		"build": return 4
+		"magnet": return 4
+		_: return 0
+
+func _upgrade_cost(stat_name: String) -> int:
+	return _upgrade_level(stat_name) + 1
+
+func _player_speed_multiplier() -> float:
+	return 1.0 + float(_upgrade_level("speed")) * 0.04
+
+func _player_build_interval() -> float:
+	return maxf(0.30, 0.48 - float(_upgrade_level("build")) * 0.045)
+
+func _player_pickup_radius() -> float:
+	return 1.95 + float(_upgrade_level("magnet")) * 0.15
 
 func _ready() -> void:
 	_rng.randomize()
@@ -163,7 +273,7 @@ func _physics_process(_delta: float) -> void:
 	var movement := Vector3(input_vector.x, 0.0, input_vector.y)
 	if movement.length() > 1.0:
 		movement = movement.normalized()
-	var current_speed := PLAYER_SPEED * (1.28 if _player_boost_time > 0.0 else 1.0)
+	var current_speed := PLAYER_SPEED * _player_speed_multiplier() * (1.28 if _player_boost_time > 0.0 else 1.0)
 	_player.velocity = Vector3(movement.x * current_speed, 0.0, movement.z * current_speed)
 	if movement.length() > 0.08:
 		_player.rotation.y = atan2(-movement.x, -movement.z)
@@ -180,18 +290,18 @@ func _build_world() -> void:
 	var environment_node := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#8ac8e7")
+	environment.background_color = _map_background_color()
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#d8e9f2")
-	environment.ambient_light_energy = 0.75
+	environment.ambient_light_color = Color("#d8e9f2") if _current_level != 4 else Color("#f1b58a")
+	environment.ambient_light_energy = 0.78
 	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	environment_node.environment = environment
 	_world_root.add_child(environment_node)
 
 	var sunlight := DirectionalLight3D.new()
 	sunlight.rotation_degrees = Vector3(-52.0, -28.0, 0.0)
-	sunlight.light_color = Color("#fff1d5")
-	sunlight.light_energy = 1.15
+	sunlight.light_color = Color("#fff1d5") if _current_level != 3 else Color("#e4f5ff")
+	sunlight.light_energy = 1.10 if _current_level == 4 else 1.15
 	sunlight.shadow_enabled = true
 	sunlight.directional_shadow_max_distance = 74.0
 	_world_root.add_child(sunlight)
@@ -200,14 +310,13 @@ func _build_world() -> void:
 	ground.size = Vector2(112.0, 112.0)
 	var floor_mesh := MeshInstance3D.new()
 	floor_mesh.mesh = ground
-	var ground_color := Color("#59bd4d") if _current_level == 1 else Color("#e8c77d")
-	floor_mesh.material_override = _mat(ground_color)
+	floor_mesh.material_override = _mat(_map_ground_color())
 	floor_mesh.position.y = -0.04
 	_world_root.add_child(floor_mesh)
 
-	var edge_color := Color("#d7c7a2") if _current_level == 1 else Color("#bd935c")
-	var border_color := Color("#448d3e") if _current_level == 1 else Color("#a87842")
-	var line_color := Color("#fff0c8") if _current_level == 1 else Color("#ffe4aa")
+	var edge_color := _map_edge_color()
+	var border_color := _map_border_color()
+	var line_color := _map_path_color()
 	_add_box(_world_root, Vector3(112.0, 0.24, 3.8), Vector3(0, 0.04, 0), _mat(edge_color))
 	_add_box(_world_root, Vector3(3.8, 0.25, 112.0), Vector3(0, 0.05, 0), _mat(edge_color))
 	_add_box(_world_root, Vector3(112.0, 0.02, 0.12), Vector3(0, 0.18, 0), _mat(line_color))
@@ -217,55 +326,86 @@ func _build_world() -> void:
 		_add_box(_world_root, Vector3(112.0, 0.8, 0.7), Vector3(0, 0.35, side * 55.6), _mat(border_color))
 		_add_box(_world_root, Vector3(0.7, 0.8, 112.0), Vector3(side * 55.6, 0.35, 0), _mat(border_color))
 
+	# Od levelu 2 vedou široké kontrastní cesty středem mapy.
+	if _current_level >= 2:
+		var path_material := _mat(_map_path_color(), 0.92)
+		_add_box(_world_root, Vector3(104.0, 0.035, 4.2), Vector3(0, 0.004, 0), path_material)
+		_add_box(_world_root, Vector3(4.2, 0.035, 104.0), Vector3(0, 0.005, 0), path_material)
+		for edge in [-1.0, 1.0]:
+			_add_box(_world_root, Vector3(104.0, 0.035, 0.16), Vector3(0, 0.025, edge * 2.16), _mat(_map_edge_color().lightened(0.12)))
+			_add_box(_world_root, Vector3(0.16, 0.035, 104.0), Vector3(edge * 2.16, 0.025, 0), _mat(_map_edge_color().lightened(0.12)))
+
 	_build_fountain()
 	_build_decorations()
 	_build_plots()
 
 func _build_fountain() -> void:
-	if _current_level == 2:
-		# Pouštní oáza místo městské fontány.
-		_add_cylinder(_world_root, 3.35, 0.42, Vector3(0, 0.18, 0), _mat(Color("#bd9258")))
-		_add_cylinder(_world_root, 2.75, 0.20, Vector3(0, 0.46, 0), _mat(Color("#47c8d1"), 0.22, 0.0, Color("#39d9df")))
-		_add_cylinder(_world_root, 0.82, 0.58, Vector3(0, 0.74, 0), _mat(Color("#e1bd7b")))
-		for i in range(10):
-			var angle := TAU * float(i) / 10.0
-			var point := Vector3(cos(angle) * 3.75, 0.0, sin(angle) * 3.75)
-			_add_sphere(_world_root, 0.42, point + Vector3(0, 0.30, 0), _mat(Color("#c59b63") if i % 2 == 0 else Color("#e0bd7d")))
-		return
-	_add_cylinder(_world_root, 2.9, 0.42, Vector3(0, 0.18, 0), _mat(Color("#d6d1bc")))
-	_add_cylinder(_world_root, 2.25, 0.18, Vector3(0, 0.46, 0), _mat(Color("#76cbe0"), 0.3, 0.0, Color("#6ed9ee")))
-	_add_cylinder(_world_root, 0.48, 1.35, Vector3(0, 1.1, 0), _mat(Color("#e6d4ad")))
-	_add_cylinder(_world_root, 0.78, 0.16, Vector3(0, 1.76, 0), _mat(Color("#69b6cf")))
-	_add_sphere(_world_root, 0.42, Vector3(0, 2.2, 0), _mat(Color("#f4d36d"), 0.3, 0.0, Color("#ffe28b")))
-	for i in range(8):
-		var angle := TAU * float(i) / 8.0
-		var point := Vector3(cos(angle) * 3.8, 0.0, sin(angle) * 3.8)
-		_add_sphere(_world_root, 0.38, point + Vector3(0, 0.32, 0), _mat(Color("#f2a76e") if i % 2 == 0 else Color("#81b9de")))
+	match _current_level:
+		2:
+			# Menší nízká oáza, aby cesty i prostor kolem středu zůstaly přehledné.
+			_add_cylinder(_world_root, 2.35, 0.28, Vector3(0, 0.12, 0), _mat(Color("#c5a36b")))
+			_add_cylinder(_world_root, 1.78, 0.14, Vector3(0, 0.32, 0), _mat(Color("#47c8d1"), 0.22, 0.0, Color("#39d9df")))
+			_add_cylinder(_world_root, 0.36, 0.78, Vector3(0, 0.78, 0), _mat(Color("#f0d496")))
+			_add_sphere(_world_root, 0.38, Vector3(0, 1.25, 0), _mat(Color("#ffe18a"), 0.24, 0.0, Color("#ffe18a")))
+		3:
+			_add_cylinder(_world_root, 2.6, 0.36, Vector3(0, 0.16, 0), _mat(Color("#a9cbdc")))
+			_add_cylinder(_world_root, 1.85, 0.18, Vector3(0, 0.42, 0), _mat(Color("#79cde5"), 0.2, 0.0, Color("#8ce5ff")))
+			_add_cone(_world_root, 0.72, 2.7, Vector3(0, 1.55, 0), _mat(Color("#c9efff"), 0.16, 0.0, Color("#98e5ff")))
+		4:
+			_add_cylinder(_world_root, 3.0, 0.42, Vector3(0, 0.17, 0), _mat(Color("#34333d")))
+			_add_cylinder(_world_root, 2.1, 0.24, Vector3(0, 0.48, 0), _mat(Color("#f06b32"), 0.28, 0.0, Color("#ff6129")))
+			_add_cone(_world_root, 0.95, 2.2, Vector3(0, 1.6, 0), _mat(Color("#5a4a50")))
+			_add_sphere(_world_root, 0.46, Vector3(0, 2.7, 0), _mat(Color("#ffb13c"), 0.18, 0.0, Color("#ff6b22")))
+		5:
+			_add_cylinder(_world_root, 2.45, 0.32, Vector3(0, 0.16, 0), _mat(Color("#f2c5d9")))
+			_add_cylinder(_world_root, 1.82, 0.18, Vector3(0, 0.40, 0), _mat(Color("#b8e4a6")))
+			_add_cylinder(_world_root, 0.22, 1.55, Vector3(0, 1.25, 0), _mat(Color("#f6f0dc")))
+			_add_sphere(_world_root, 0.82, Vector3(0, 2.18, 0), _mat(Color("#ff78a6"), 0.22, 0.0, Color("#ff9ac0")))
+		6:
+			_add_cylinder(_world_root, 2.6, 0.34, Vector3(0, 0.16, 0), _mat(Color("#7eae66")))
+			_add_cylinder(_world_root, 1.95, 0.18, Vector3(0, 0.40, 0), _mat(Color("#4ab4a1"), 0.22, 0.0, Color("#38d8bd")))
+			for i in range(8):
+				var angle := TAU * float(i) / 8.0
+				var flower_point := Vector3(cos(angle) * 1.35, 0.75, sin(angle) * 1.35)
+				_add_sphere(_world_root, 0.52, flower_point, _mat(Color("#ed79b6") if i % 2 == 0 else Color("#f1c95d")))
+			_add_sphere(_world_root, 0.54, Vector3(0, 0.82, 0), _mat(Color("#f7d96c")))
+		7:
+			_add_cylinder(_world_root, 2.5, 0.30, Vector3(0, 0.15, 0), _mat(Color("#d4e8f5")))
+			_add_cylinder(_world_root, 1.85, 0.20, Vector3(0, 0.38, 0), _mat(Color("#89cee9"), 0.22, 0.0, Color("#8cddff")))
+			_add_cylinder(_world_root, 0.42, 2.15, Vector3(0, 1.45, 0), _mat(Color("#f0e2b9")))
+			_add_sphere(_world_root, 0.90, Vector3(0, 2.55, 0), _mat(Color("#eaf8ff"), 0.16, 0.0, Color("#c5edff")))
+		_:
+			_add_cylinder(_world_root, 2.9, 0.42, Vector3(0, 0.18, 0), _mat(Color("#d6d1bc")))
+			_add_cylinder(_world_root, 2.25, 0.18, Vector3(0, 0.46, 0), _mat(Color("#76cbe0"), 0.3, 0.0, Color("#6ed9ee")))
+			_add_cylinder(_world_root, 0.48, 1.35, Vector3(0, 1.1, 0), _mat(Color("#e6d4ad")))
+			_add_cylinder(_world_root, 0.78, 0.16, Vector3(0, 1.76, 0), _mat(Color("#69b6cf")))
+			_add_sphere(_world_root, 0.42, Vector3(0, 2.2, 0), _mat(Color("#f4d36d"), 0.3, 0.0, Color("#ffe28b")))
+			for i in range(8):
+				var angle := TAU * float(i) / 8.0
+				var point := Vector3(cos(angle) * 3.8, 0.0, sin(angle) * 3.8)
+				_add_sphere(_world_root, 0.38, point + Vector3(0, 0.32, 0), _mat(Color("#f2a76e") if i % 2 == 0 else Color("#81b9de")))
 
 func _build_decorations() -> void:
-	if _current_level == 2:
-		_build_desert_decorations()
-		return
+	match _current_level:
+		2: _build_desert_decorations()
+		3: _build_snow_decorations()
+		4: _build_lava_decorations()
+		5: _build_candy_decorations()
+		6: _build_jungle_decorations()
+		7: _build_cloud_decorations()
+		_: _build_park_decorations()
+
+func _build_park_decorations() -> void:
 	for i in range(72):
 		var point := Vector3(_rng.randf_range(-50.0, 50.0), 0.0, _rng.randf_range(-50.0, 50.0))
-		if absf(point.x) < 17.5 and absf(point.z) < 17.5:
+		if absf(point.x) < 17.5 and absf(point.z) < 17.5 or _is_near_plot(point, 8.4):
 			continue
-		var blocked := false
-		for plot in PLOT_POSITIONS:
-			if point.distance_to(plot) < 8.4:
-				blocked = true
-				break
-		if not blocked:
-			_create_tree(point, _rng.randf_range(0.78, 1.18))
-
+		_create_tree(point, _rng.randf_range(0.78, 1.18))
 	for i in range(30):
 		var point := Vector3(_rng.randf_range(-47.0, 47.0), 0.0, _rng.randf_range(-47.0, 47.0))
-		if absf(point.x) < 7.0 and absf(point.z) < 7.0:
-			continue
-		if _is_near_plot(point, 6.5):
+		if absf(point.x) < 7.0 and absf(point.z) < 7.0 or _is_near_plot(point, 6.5):
 			continue
 		_add_sphere(_world_root, _rng.randf_range(0.34, 0.68), point + Vector3(0, 0.25, 0), _mat(Color("#7eae67") if i % 2 == 0 else Color("#d6b77b")))
-
 	for i in range(18):
 		var x := -45.0 + float(i) * 5.3
 		_create_lamp(Vector3(x, 0.0, -2.6))
@@ -275,23 +415,94 @@ func _build_decorations() -> void:
 		_create_bench(Vector3(-5.0, 0.0, z), 0.0)
 		_create_bench(Vector3(5.0, 0.0, z), 0.0)
 
+func _build_snow_decorations() -> void:
+	for point in [Vector3(-46,0,-44),Vector3(46,0,-44),Vector3(-46,0,44),Vector3(46,0,44),Vector3(-48,0,0),Vector3(48,0,0),Vector3(0,0,-48),Vector3(0,0,48)]:
+		_create_pine(point, 1.15, Color("#356f83"))
+	for point in [Vector3(-37,0,-18),Vector3(37,0,18),Vector3(-18,0,37),Vector3(18,0,-37),Vector3(-42,0,30),Vector3(42,0,-30)]:
+		_create_pine(point, 0.82, Color("#4c8999"))
+	for i in range(14):
+		var point := Vector3(_rng.randf_range(-46,46),0,_rng.randf_range(-46,46))
+		if absf(point.x) < 18.0 and absf(point.z) < 18.0 or _is_near_plot(point, 7.0):
+			continue
+		_add_sphere(_world_root, 0.48, point + Vector3(0,0.26,0), _mat(Color("#c2dce7")))
+
+func _build_lava_decorations() -> void:
+	for i in range(22):
+		var point := Vector3(_rng.randf_range(-49,49),0,_rng.randf_range(-49,49))
+		if absf(point.x) < 17.0 and absf(point.z) < 17.0 or _is_near_plot(point, 8.0):
+			continue
+		var rock := _add_sphere(_world_root, _rng.randf_range(0.45,0.85), point + Vector3(0,0.35,0), _mat(Color("#343640")))
+		rock.scale = Vector3(_rng.randf_range(1.0,1.7),_rng.randf_range(0.7,1.25),_rng.randf_range(1.0,1.6))
+	for i in range(8):
+		var x := -42.0 + float(i) * 12.0
+		_add_box(_world_root, Vector3(3.0,0.06,0.28), Vector3(x,0.015,-45.0), _mat(Color("#ff7138"),0.26,0.0,Color("#ff4b22")))
+		_add_box(_world_root, Vector3(3.0,0.06,0.28), Vector3(-x,0.015,45.0), _mat(Color("#ff7138"),0.26,0.0,Color("#ff4b22")))
+
+func _build_candy_decorations() -> void:
+	var candy_points := [
+		Vector3(-46,0,-42),Vector3(46,0,-42),Vector3(-46,0,42),Vector3(46,0,42),
+		Vector3(-48,0,-18),Vector3(48,0,18),Vector3(-18,0,48),Vector3(18,0,-48),
+		Vector3(-39,0,0),Vector3(39,0,0),Vector3(0,0,-39),Vector3(0,0,39)
+	]
+	for i in range(candy_points.size()):
+		_create_lollipop(candy_points[i], Color("#ff79ad") if i % 2 == 0 else Color("#8b73ee"), 1.0 if i % 3 == 0 else 0.82)
+	for i in range(8):
+		var point := Vector3(_rng.randf_range(-44,44),0,_rng.randf_range(-44,44))
+		if absf(point.x) < 17.0 and absf(point.z) < 17.0 or _is_near_plot(point, 7.0):
+			continue
+		_add_sphere(_world_root, 0.42, point + Vector3(0,0.25,0), _mat(Color("#f7cf5c")))
+
+func _build_jungle_decorations() -> void:
+	for i in range(44):
+		var point := Vector3(_rng.randf_range(-50,50),0,_rng.randf_range(-50,50))
+		if absf(point.x) < 18.0 and absf(point.z) < 18.0 or _is_near_plot(point, 8.5):
+			continue
+		_create_tree(point, _rng.randf_range(0.84,1.2))
+	for point in [Vector3(-16,0,-16),Vector3(16,0,-16),Vector3(-16,0,16),Vector3(16,0,16)]:
+		_create_lollipop(point, Color("#f0b94c"), 0.7)
+
+func _build_cloud_decorations() -> void:
+	for point in [Vector3(-45,0,-43),Vector3(45,0,-43),Vector3(-45,0,43),Vector3(45,0,43),Vector3(-49,0,0),Vector3(49,0,0),Vector3(0,0,-49),Vector3(0,0,49)]:
+		_create_cloud_cluster(point, 1.0)
+	for point in [Vector3(-36,0,-18),Vector3(36,0,18),Vector3(-18,0,36),Vector3(18,0,-36),Vector3(-42,0,28),Vector3(42,0,-28)]:
+		_create_cloud_cluster(point, 0.72)
+
+func _create_pine(point: Vector3, scale_value: float, foliage_color: Color) -> void:
+	_add_cylinder(_world_root, 0.16 * scale_value, 1.4 * scale_value, point + Vector3(0,0.7 * scale_value,0), _mat(Color("#76563f")))
+	_add_cone(_world_root, 1.08 * scale_value, 1.75 * scale_value, point + Vector3(0,1.55 * scale_value,0), _mat(foliage_color))
+	_add_cone(_world_root, 0.78 * scale_value, 1.45 * scale_value, point + Vector3(0,2.25 * scale_value,0), _mat(foliage_color.lightened(0.12)))
+	_add_cone(_world_root, 0.46 * scale_value, 1.05 * scale_value, point + Vector3(0,2.88 * scale_value,0), _mat(Color("#e5f5fb")))
+
+func _create_lollipop(point: Vector3, candy_color: Color, scale_value: float) -> void:
+	_add_cylinder(_world_root, 0.12 * scale_value, 1.65 * scale_value, point + Vector3(0,0.82 * scale_value,0), _mat(Color("#fff2df")))
+	_add_sphere(_world_root, 0.68 * scale_value, point + Vector3(0,1.85 * scale_value,0), _mat(candy_color,0.2,0.0,candy_color.darkened(0.45)))
+	_add_sphere(_world_root, 0.18 * scale_value, point + Vector3(0.32 * scale_value,2.10 * scale_value,-0.45 * scale_value), _mat(Color("#fff4d8")))
+
+func _create_cloud_cluster(point: Vector3, scale_value: float) -> void:
+	var cloud := _mat(Color("#f3fbff"),0.25,0.0,Color("#d8f4ff"))
+	_add_sphere(_world_root, 1.15 * scale_value, point + Vector3(0,0.78 * scale_value,0), cloud)
+	_add_sphere(_world_root, 0.82 * scale_value, point + Vector3(-0.88 * scale_value,0.62 * scale_value,0.1 * scale_value), cloud)
+	_add_sphere(_world_root, 0.86 * scale_value, point + Vector3(0.88 * scale_value,0.65 * scale_value,-0.08 * scale_value), cloud)
+	_add_cylinder(_world_root, 0.12 * scale_value, 1.25 * scale_value, point + Vector3(0,0.62 * scale_value,0), _mat(Color("#d9e7ef")))
+
 func _build_desert_decorations() -> void:
-	for i in range(48):
-		var point := Vector3(_rng.randf_range(-49.0, 49.0), 0.0, _rng.randf_range(-49.0, 49.0))
-		if absf(point.x) < 16.0 and absf(point.z) < 16.0:
-			continue
-		if _is_near_plot(point, 8.0):
-			continue
-		_create_cactus(point, _rng.randf_range(0.78, 1.2))
-	for i in range(34):
-		var point := Vector3(_rng.randf_range(-48.0, 48.0), 0.0, _rng.randf_range(-48.0, 48.0))
-		if point.length() < 7.0 or _is_near_plot(point, 6.0):
-			continue
-		var rock := _add_sphere(_world_root, _rng.randf_range(0.35, 0.72), point + Vector3(0, 0.22, 0), _mat(Color("#bd965d") if i % 2 == 0 else Color("#d7b477")))
-		rock.scale = Vector3(_rng.randf_range(1.0, 1.8), _rng.randf_range(0.55, 0.95), _rng.randf_range(0.9, 1.5))
-	for i in range(12):
-		var x := -44.0 + float(i) * 8.0
-		_add_box(_world_root, Vector3(1.8, 0.18, 0.5), Vector3(x, 0.14, 48.0), _mat(Color("#b98c55")))
+	var cactus_points := [
+		Vector3(-47,0,-45), Vector3(47,0,-45), Vector3(-47,0,45), Vector3(47,0,45),
+		Vector3(-48,0,-20), Vector3(48,0,20), Vector3(-20,0,-48), Vector3(20,0,48),
+		Vector3(-46,0,28), Vector3(46,0,-28), Vector3(-28,0,46), Vector3(28,0,-46)
+	]
+	for i in range(cactus_points.size()):
+		var point: Vector3 = cactus_points[i]
+		if not _is_near_plot(point, 7.5):
+			_create_cactus(point, 0.78 if i % 2 == 0 else 0.92)
+	# Jen čtyři malé skupiny kamenů u okrajů; střed i cesty zůstávají volné.
+	for point in [Vector3(-39,0,-39), Vector3(39,0,-39), Vector3(-39,0,39), Vector3(39,0,39)]:
+		var rock := _add_sphere(_world_root, 0.58, point + Vector3(0, 0.28, 0), _mat(Color("#bd965d")))
+		rock.scale = Vector3(1.45, 0.72, 1.1)
+	for x in [-12.0, 12.0]:
+		for z in [-12.0, 12.0]:
+			_add_cylinder(_world_root, 0.18, 1.35, Vector3(x, 0.68, z), _mat(Color("#c39b60")))
+			_add_sphere(_world_root, 0.28, Vector3(x, 1.43, z), _mat(Color("#ffdc7f"), 0.22, 0.0, Color("#ffdc7f")))
 
 func _create_cactus(point: Vector3, scale_value: float) -> void:
 	var green := _mat(Color("#36966a"))
@@ -348,9 +559,7 @@ func _build_plots() -> void:
 		var root := Node3D.new()
 		root.position = plot
 		_world_root.add_child(root)
-		var plot_pad := Color("#b8d69b") if i == 0 else Color("#b4c5ba")
-		if _current_level == 2:
-			plot_pad = Color("#ead2a4") if i == 0 else Color("#d7c195")
+		var plot_pad := _map_plot_color() if i == 0 else _map_plot_color().darkened(0.10)
 		_add_box(root, Vector3(8.6, 0.34, 8.6), Vector3(0, 0.13, 0), _mat(plot_pad))
 		_add_box(root, Vector3(8.9, 0.18, 0.22), Vector3(0, 0.25, -4.25), _mat(color.darkened(0.2)))
 		_add_box(root, Vector3(8.9, 0.18, 0.22), Vector3(0, 0.25, 4.25), _mat(color.darkened(0.2)))
@@ -389,8 +598,15 @@ func _build_competitors() -> void:
 	_player_name_label = null
 	_player = _create_character(_player_name, OUTFIT_COLORS[0], true)
 	_player.position = _spawn_near_plot(PLAYER_PLOT)
-	var base_speed := 5.8 if _current_level == 1 else 6.65
-	var speed_step := 0.14 if _current_level == 1 else 0.17
+	var base_speed_by_level := [5.8, 6.75, 6.95, 7.15, 7.35, 7.55, 7.75]
+	var speed_step_by_level := [0.14, 0.16, 0.17, 0.18, 0.19, 0.20, 0.21]
+	var build_interval_by_level := [0.72, 0.61, 0.59, 0.57, 0.55, 0.53, 0.51]
+	var carry_limit_by_level := [4, 5, 5, 6, 6, 7, 7]
+	var hesitation_by_level := [0.22, 0.10, 0.09, 0.08, 0.07, 0.06, 0.05]
+	var steal_cooldown_by_level := [8.0, 5.6, 5.2, 4.8, 4.4, 4.0, 3.7]
+	var level_index := clampi(_current_level - 1, 0, MAP_COUNT - 1)
+	var base_speed := float(base_speed_by_level[level_index])
+	var speed_step := float(speed_step_by_level[level_index])
 	for i in range(PLOT_POSITIONS.size() - 1):
 		var bot: Dictionary = _bots[i]
 		var node := _create_character(bot_names[i], OUTFIT_COLORS[i + 1], false)
@@ -401,14 +617,15 @@ func _build_competitors() -> void:
 		bot["target"] = Vector3.ZERO
 		bot["build_clock"] = 0.0
 		bot["speed"] = base_speed + float(i) * speed_step
-		bot["build_interval"] = (0.72 + float(i % 3) * 0.035) if _current_level == 1 else (0.61 + float(i % 3) * 0.025)
-		bot["carry_limit"] = (4 + (i % 3)) if _current_level == 1 else (5 + (i % 2))
-		bot["think_clock"] = _rng.randf_range(0.3, 0.7)
+		bot["build_interval"] = float(build_interval_by_level[level_index]) + float(i % 3) * 0.035
+		bot["carry_limit"] = int(carry_limit_by_level[level_index]) + (1 if i == 6 and _current_level >= 5 else 0)
+		bot["think_clock"] = _rng.randf_range(0.25, 0.65)
 		bot["hesitate_clock"] = 0.0
-		bot["hesitation_chance"] = 0.22 if _current_level == 1 else 0.10
+		bot["hesitation_chance"] = float(hesitation_by_level[level_index])
 		bot["boost_time"] = 0.0
+		bot["steal_cooldown"] = float(steal_cooldown_by_level[level_index])
 		bot["has_target"] = false
-		bot["steal_clock"] = _rng.randf_range(3.5, 6.0)
+		bot["steal_clock"] = _rng.randf_range(2.0, float(steal_cooldown_by_level[level_index]))
 		_bots[i] = bot
 
 func _spawn_near_plot(plot: Vector3) -> Vector3:
@@ -634,19 +851,56 @@ func _show_main_menu() -> void:
 	_joystick.visible = false
 	_hint_label.visible = false
 	_steal_button.visible = false
-	var level_name := "ZELENÝ PARK" if _current_level == 1 else "POUŠTNÍ OÁZA"
-	var content := _create_overlay_content("BUILD.IO", "SBÍREJ KOSTKY • STAV DŮM • OKRÁDEJ SOUPEŘE\n\nHRÁČ: %s\nVYBRANÝ LEVEL: %d – %s\nKREDITY: %d\n\nDokaž, že jsi nejlepší stavitel od MUPZO STUDIOS!" % [_player_name, _current_level, level_name, _credits])
+	var wins := _wins_toward_rebirth.size()
+	var content := _create_overlay_content("BUILD.IO", "SBÍREJ KOSTKY • STAV DŮM • OKRÁDEJ SOUPEŘE\n\nHRÁČ: %s\nMAPA: %d / %d – %s\nKREDITY: %d   •   REBIRTHY: %d\nPOSTUP K REBIRTH: %d / %d VÝHER NA RŮZNÝCH MAPÁCH\n\nDokaž, že jsi nejlepší stavitel od MUPZO STUDIOS!" % [_player_name, _current_level, MAP_COUNT, _level_name(_current_level), _credits, _rebirths, wins, REBIRTH_WINS_REQUIRED])
 	_add_overlay_button(content, "HRÁT HRU", Callable(self, "_show_level_menu"))
 	_add_overlay_button(content, "POSTAVA A JMÉNO", Callable(self, "_show_profile_menu"))
+	_add_overlay_button(content, "UPGRADY ZA REBIRTHY", Callable(self, "_show_upgrade_menu"))
 
 func _show_level_menu() -> void:
-	var content := _create_overlay_content("VÝBĚR LEVELU", "Každý level má vlastní mapu a soupeře. Vyber, kde chceš závodit.")
-	_add_overlay_button(content, "LEVEL 1  •  ZELENÝ PARK  •  LEHKÝ", Callable(self, "_select_level").bind(1))
-	var level_two := _add_overlay_button(content, "LEVEL 2  •  POUŠTNÍ OÁZA  •  TĚŽŠÍ", Callable(self, "_select_level").bind(2))
-	if _unlocked_level < 2:
-		level_two.disabled = true
-		level_two.text = "LEVEL 2  •  ZAMČENO – VYHRAJ LEVEL 1"
+	var content := _create_overlay_content("VÝBĚR MAPY", "Vyhrávej postupně nové mapy. Každá další má těžší soupeře.")
+	for level_id in range(1, MAP_COUNT + 1):
+		var map_label := "LEVEL %d  •  %s  •  %s" % [level_id, _level_name(level_id), _level_difficulty(level_id)]
+		if level_id <= _unlocked_level:
+			var map_button := _add_overlay_button(content, map_label, Callable(self, "_select_level").bind(level_id))
+			if level_id == _current_level:
+				map_button.text = "▶ " + map_label
+		else:
+			var locked_button := _add_overlay_button(content, "ZAMČENO  •  LEVEL %d" % level_id, Callable(self, "_select_level").bind(level_id))
+			locked_button.disabled = true
 	_add_overlay_button(content, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
+
+func _show_upgrade_menu() -> void:
+	var content := _create_overlay_content("UPGRADY POSTAVY", "REBIRTHY: %d\nTrvalá vylepšení zůstanou i po dalším Rebirthu. Každý další stupeň stojí o jeden Rebirth víc." % _rebirths)
+	var speed_level := _upgrade_level("speed")
+	var speed_cost := _upgrade_cost("speed")
+	var speed_button := _add_overlay_button(content, "RYCHLOST  %d/%d  •  +4 %%  •  CENA %d R" % [speed_level, _upgrade_max("speed"), speed_cost], Callable(self, "_buy_upgrade").bind("speed"))
+	speed_button.disabled = speed_level >= _upgrade_max("speed") or _rebirths < speed_cost
+	var build_level := _upgrade_level("build")
+	var build_cost := _upgrade_cost("build")
+	var build_button := _add_overlay_button(content, "RYCHLEJŠÍ STAVĚNÍ  %d/%d  •  CENA %d R" % [build_level, _upgrade_max("build"), build_cost], Callable(self, "_buy_upgrade").bind("build"))
+	build_button.disabled = build_level >= _upgrade_max("build") or _rebirths < build_cost
+	var magnet_level := _upgrade_level("magnet")
+	var magnet_cost := _upgrade_cost("magnet")
+	var magnet_button := _add_overlay_button(content, "DOSAH SBÍRÁNÍ  %d/%d  •  CENA %d R" % [magnet_level, _upgrade_max("magnet"), magnet_cost], Callable(self, "_buy_upgrade").bind("magnet"))
+	magnet_button.disabled = magnet_level >= _upgrade_max("magnet") or _rebirths < magnet_cost
+	var stats := _label("AKTUÁLNÍ RYCHLOST: %.1f\nRYCHLOST STAVĚNÍ: %.2f s / KOSTKA\nDOSAH SBÍRÁNÍ: %.2f m" % [PLAYER_SPEED * _player_speed_multiplier(), _player_build_interval(), _player_pickup_radius()], 15, Color("#31575a"))
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(stats)
+	_add_overlay_button(content, "ZPĚT DO MENU", Callable(self, "_show_main_menu"))
+
+func _buy_upgrade(stat_name: String) -> void:
+	var current_level := _upgrade_level(stat_name)
+	var maximum := _upgrade_max(stat_name)
+	var cost := _upgrade_cost(stat_name)
+	if current_level >= maximum or _rebirths < cost:
+		return
+	_rebirths -= cost
+	_upgrade_levels[stat_name] = current_level + 1
+	_save_profile()
+	_apply_player_identity()
+	_toast("UPGRADE ZAKOUPEN!")
+	_show_upgrade_menu()
 
 func _show_profile_menu() -> void:
 	if not _profile_menu_active:
@@ -743,7 +997,7 @@ func _rebuild_level_world() -> void:
 func _select_level(level_id: int) -> void:
 	if level_id < 1 or level_id > _unlocked_level:
 		return
-	_current_level = clampi(level_id, 1, 2)
+	_current_level = clampi(level_id, 1, MAP_COUNT)
 	_rebuild_level_world()
 	_save_profile()
 	_begin_match()
@@ -870,13 +1124,26 @@ func _finish_match() -> void:
 	var reward := Rules.reward_for_rank(player_rank)
 	_credits += reward
 	var unlocked_now := false
-	if _current_level == 1 and player_rank == 1 and _unlocked_level < 2:
-		_unlocked_level = 2
-		unlocked_now = true
+	var rebirth_awarded := false
+	if player_rank == 1:
+		if not _wins_toward_rebirth.has(_current_level):
+			_wins_toward_rebirth.append(_current_level)
+		if _current_level < MAP_COUNT and _unlocked_level < _current_level + 1:
+			_unlocked_level = _current_level + 1
+			unlocked_now = true
+		if _wins_toward_rebirth.size() >= REBIRTH_WINS_REQUIRED:
+			_rebirths += 1
+			_wins_toward_rebirth.clear()
+			rebirth_awarded = true
+	_last_rebirth_awarded = rebirth_awarded
 	_save_profile()
 	var result_lines := "TVÉ UMÍSTĚNÍ: %d. MÍSTO\nPOSTAVENÉ BLOKY: %d\nODMĚNA: +%d KREDITŮ\n\n" % [player_rank, int(_player_house.get("count", 0)), reward]
 	if unlocked_now:
-		result_lines += "NOVÝ LEVEL ODEMČEN: POUŠTNÍ OÁZA!\n\n"
+		result_lines += "NOVÁ MAPA ODEMČENA: LEVEL %d – %s!\n\n" % [_unlocked_level, _level_name(_unlocked_level)]
+	if rebirth_awarded:
+		result_lines += "REBIRTH ZÍSKÁN! +1 REBIRTH\nTvůj postup mapami začíná nový cyklus. Trvalé upgrady najdeš v hlavním menu.\n\n"
+	else:
+		result_lines += "POSTUP K REBIRTH: %d / %d RŮZNÝCH MAP\n\n" % [_wins_toward_rebirth.size(), REBIRTH_WINS_REQUIRED]
 	result_lines += "VÝSLEDKY\n"
 	for i in range(ranked.size()):
 		result_lines += "%d. %s  ·  %d bloků\n" % [i + 1, str(ranked[i]["name"]), int(ranked[i]["score"])]
@@ -1024,7 +1291,7 @@ func _collect_for_player() -> void:
 		if not is_instance_valid(node):
 			_pickups.remove_at(i)
 			continue
-		if player_position.distance_to(node.global_position) <= 1.95:
+		if player_position.distance_to(node.global_position) <= _player_pickup_radius():
 			var item_type := str(item.get("type", "block"))
 			var value := int(item.get("value", 1))
 			if item_type == "boost":
@@ -1089,20 +1356,16 @@ func _update_bots(delta: float) -> void:
 		if carried >= carry_limit:
 			returning = true
 		var bot_speed := float(bot["speed"]) * (1.18 if float(bot["boost_time"]) > 0.0 else 1.0)
-
-		# Botům dáváme krátké lidské prodlevy. Nejsou to dokonalé automaty,
-		# ale pořád se snaží sbírat a stavět.
 		bot["think_clock"] = float(bot.get("think_clock", 0.0)) - delta
 		bot["hesitate_clock"] = maxf(0.0, float(bot.get("hesitate_clock", 0.0)) - delta)
 		if not returning and float(bot["think_clock"]) <= 0.0:
 			bot["think_clock"] = _rng.randf_range(0.42, 0.72)
 			if _rng.randf() < float(bot.get("hesitation_chance", 0.18)):
-				bot["hesitate_clock"] = _rng.randf_range(0.18, 0.38)
+				bot["hesitate_clock"] = _rng.randf_range(0.16, 0.34)
 		if not returning and float(bot["hesitate_clock"]) > 0.0:
 			bot["returning"] = returning
 			_bots[i] = bot
 			continue
-
 		if returning:
 			var home_direction := plot - node.global_position
 			home_direction.y = 0.0
@@ -1138,12 +1401,11 @@ func _update_bots(delta: float) -> void:
 					_move_bot(node, direction, bot_speed, delta)
 			elif int(bot["carried"]) > 0:
 				returning = true
-
-		var steal_range := 2.15 if _current_level == 1 else 2.6
+		var steal_range := 2.15 + float(_current_level - 1) * 0.075
 		if float(bot["steal_clock"]) <= 0.0 and _carried_blocks > 0 and node.global_position.distance_to(_player.global_position) <= steal_range:
 			_carried_blocks -= 1
 			bot["carried"] = int(bot["carried"]) + 1
-			bot["steal_clock"] = 8.0 if _current_level == 1 else 5.6
+			bot["steal_clock"] = float(bot.get("steal_cooldown", 7.0))
 			_toast("%s TI UKRADL KOSTKU!" % str(node.name))
 			if int(bot["carried"]) >= carry_limit:
 				returning = true
@@ -1261,7 +1523,7 @@ func _update_hud() -> void:
 	_timer_label.text = Rules.seconds_to_clock(_remaining_time)
 	_blocks_label.text = "KOSTKY  %d" % _carried_blocks
 	_house_label.text = "DŮM  %d" % int(_player_house.get("count", 0))
-	_credits_label.text = "KREDITY  %d" % _credits
+	_credits_label.text = "KREDITY %d · R %d" % [_credits, _rebirths]
 	var entries: Array = [{"name":_player_name, "score":int(_player_house.get("count", 0)), "is_player":true}]
 	for bot in _bots:
 		entries.append({"name":str(bot["node"].name), "score":int(bot["house"].get("count", 0)), "is_player":false})
@@ -1285,6 +1547,11 @@ func _save_profile() -> void:
 	file.set_value("profile", "skin", _selected_skin)
 	file.set_value("profile", "unlocked_level", _unlocked_level)
 	file.set_value("profile", "current_level", _current_level)
+	file.set_value("profile", "rebirths", _rebirths)
+	file.set_value("profile", "wins_toward_rebirth", _wins_toward_rebirth)
+	file.set_value("profile", "upgrade_speed", _upgrade_level("speed"))
+	file.set_value("profile", "upgrade_build", _upgrade_level("build"))
+	file.set_value("profile", "upgrade_magnet", _upgrade_level("magnet"))
 	file.save("user://buildio.save")
 
 func _load_profile() -> void:
@@ -1294,8 +1561,23 @@ func _load_profile() -> void:
 		_credits = maxi(0, int(file.get_value("profile", "credits", 0)))
 		_player_name = str(file.get_value("profile", "player_name", "HRÁČ"))
 		_selected_skin = clampi(int(file.get_value("profile", "skin", 0)), 0, OUTFIT_COLORS.size() - 1)
-		_unlocked_level = clampi(int(file.get_value("profile", "unlocked_level", 1)), 1, 2)
+		_unlocked_level = clampi(int(file.get_value("profile", "unlocked_level", 1)), 1, MAP_COUNT)
 		_current_level = clampi(int(file.get_value("profile", "current_level", 1)), 1, _unlocked_level)
+		_rebirths = maxi(0, int(file.get_value("profile", "rebirths", 0)))
+		_upgrade_levels = {
+			"speed":clampi(int(file.get_value("profile", "upgrade_speed", 0)), 0, 5),
+			"build":clampi(int(file.get_value("profile", "upgrade_build", 0)), 0, 4),
+			"magnet":clampi(int(file.get_value("profile", "upgrade_magnet", 0)), 0, 4)
+		}
+		_wins_toward_rebirth.clear()
+		var saved_wins: Variant = file.get_value("profile", "wins_toward_rebirth", [])
+		if typeof(saved_wins) == TYPE_ARRAY:
+			for level_value in saved_wins:
+				var level_id := clampi(int(level_value), 1, MAP_COUNT)
+				if not _wins_toward_rebirth.has(level_id):
+					_wins_toward_rebirth.append(level_id)
+		if _wins_toward_rebirth.size() >= REBIRTH_WINS_REQUIRED:
+			_wins_toward_rebirth.clear()
 		if _player_name.strip_edges().is_empty():
 			_player_name = "HRÁČ"
 	else:
@@ -1304,6 +1586,9 @@ func _load_profile() -> void:
 		_selected_skin = 0
 		_unlocked_level = 1
 		_current_level = 1
+		_rebirths = 0
+		_wins_toward_rebirth.clear()
+		_upgrade_levels = {"speed":0, "build":0, "magnet":0}
 
 func _label(text_value: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
@@ -1355,6 +1640,18 @@ func _add_cylinder(parent: Node3D, radius: float, height: float, point: Vector3,
 	mesh.top_radius = radius
 	mesh.bottom_radius = radius
 	mesh.height = height
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = point
+	parent.add_child(instance)
+	return instance
+
+func _add_cone(parent: Node3D, radius: float, height: float, point: Vector3, material: Material) -> MeshInstance3D:
+	var mesh := ConeMesh.new()
+	mesh.bottom_radius = radius
+	mesh.height = height
+	mesh.radial_segments = 12
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material

@@ -10,7 +10,7 @@ var watchdog: Timer
 func _initialize() -> void:
 	watchdog = Timer.new()
 	watchdog.one_shot = true
-	watchdog.wait_time = 25.0
+	watchdog.wait_time = 35.0
 	watchdog.autostart = true
 	root.add_child(watchdog)
 	watchdog.timeout.connect(_on_watchdog_timeout)
@@ -155,6 +155,60 @@ func _run() -> void:
 	_check("level two launches its own match", int(game.get("_current_level")) == 2 and bool(game.get("_match_active")))
 	_check("level two keeps seven rivals", game.get("_bots").size() == 7)
 	_check("level two opponents are tougher than level one", float(game.get("_bots")[0]["speed"]) > level_one_bot_speed)
+	var level_two_house: Dictionary = game.get("_player_house")
+	level_two_house["count"] = 100
+	game.set("_player_house", level_two_house)
+	var level_two_bots: Array = game.get("_bots")
+	for bot_index in range(level_two_bots.size()):
+		var bot_data: Dictionary = level_two_bots[bot_index]
+		var bot_house: Dictionary = bot_data["house"]
+		bot_house["count"] = 0
+		bot_data["house"] = bot_house
+		level_two_bots[bot_index] = bot_data
+	game.set("_bots", level_two_bots)
+	game.set("_game_over", false)
+	game.set("_match_active", true)
+	game.call("_finish_match")
+	_check("level three unlocks after winning level two", int(game.get("_unlocked_level")) >= 3)
+	var level_two_bot_speed := float(game.get("_bots")[0]["speed"])
+	game.call("_select_level", 3)
+	_check("level three loads a different map and tougher bots", int(game.get("_current_level")) == 3 and float(game.get("_bots")[0]["speed"]) > level_two_bot_speed)
+	game.call("_select_level", 7)
+	_check("locked level seven cannot be selected early", int(game.get("_current_level")) == 3)
+	game.set("_unlocked_level", 7)
+	game.call("_select_level", 7)
+	_check("all seven maps can be selected once unlocked", int(game.get("_current_level")) == 7)
+	_check("expert map opponents are faster than level three", float(game.get("_bots")[0]["speed"]) > level_two_bot_speed)
+	game.set("_current_level", 5)
+	game.set("_unlocked_level", 7)
+	game.set("_wins_toward_rebirth", [1, 2, 3, 4])
+	game.set("_rebirths", 0)
+	var player_house_for_rebirth: Dictionary = game.get("_player_house")
+	player_house_for_rebirth["count"] = 100
+	game.set("_player_house", player_house_for_rebirth)
+	var bot_entries_for_rebirth: Array = game.get("_bots")
+	for bot_index in range(bot_entries_for_rebirth.size()):
+		var bot_data: Dictionary = bot_entries_for_rebirth[bot_index]
+		var bot_house: Dictionary = bot_data["house"]
+		bot_house["count"] = 0
+		bot_data["house"] = bot_house
+		bot_entries_for_rebirth[bot_index] = bot_data
+	game.set("_bots", bot_entries_for_rebirth)
+	game.set("_game_over", false)
+	game.set("_match_active", true)
+	game.call("_finish_match")
+	_check("five different map victories award a rebirth", int(game.get("_rebirths")) == 1)
+	_check("rebirth cycle progress resets after reward", game.get("_wins_toward_rebirth").size() == 0)
+	_check("rebirth does not relock already unlocked maps", int(game.get("_unlocked_level")) == 7)
+	game.set("_rebirths", 10)
+	game.call("_buy_upgrade", "speed")
+	_check("rebirth can purchase a permanent speed upgrade", int(game.get("_upgrade_levels").get("speed", 0)) == 1 and int(game.get("_rebirths")) == 9)
+	_check("speed upgrade increases player movement", float(game.call("_player_speed_multiplier")) > 1.0)
+	game.call("_buy_upgrade", "build")
+	_check("rebirth can purchase faster building", float(game.call("_player_build_interval")) < 0.48)
+	game.call("_buy_upgrade", "magnet")
+	_check("rebirth can purchase longer pickup range", float(game.call("_player_pickup_radius")) > 1.95)
+	game.call("_save_profile")
 
 	print("BUILD.IO QA: %d passed, %d failed" % [passed, failed])
 	game.queue_free()
