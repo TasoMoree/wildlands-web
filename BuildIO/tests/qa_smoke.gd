@@ -41,6 +41,15 @@ func _run() -> void:
 	var game = MainScene.instantiate()
 	root.add_child(game)
 	_check("main 3D scene instantiates", game is Node3D)
+	_check("main menu is shown on launch", is_instance_valid(game.get("_overlay")))
+	_check("profile has a default player name", str(game.get("_player_name")) == "HRÁČ")
+	game.call("_show_profile_menu")
+	_check("profile menu has a name input", is_instance_valid(game.get("_profile_name_input")))
+	game.call("_commit_profile_changes", "QA BUILDER")
+	game.call("_change_skin", 1)
+	_check("player can save a custom name", str(game.get("_player_name")) == "QA BUILDER")
+	_check("player can change character skin", int(game.get("_selected_skin")) == 1)
+	game.call("_show_main_menu")
 
 	var player: Variant = game.get("_player")
 	_check("player character is created", is_instance_valid(player))
@@ -62,6 +71,37 @@ func _run() -> void:
 	var joystick: Variant = game.get("_joystick")
 	_check("mobile joystick is shown in match", is_instance_valid(joystick) and bool(joystick.visible))
 	_check("steal button is visible during a match", bool(game.get("_steal_button").visible))
+	game.call("_clear_pickups")
+	game.call("_spawn_chest")
+	game.call("_spawn_boost")
+	var special_pickups: Array = game.get("_pickups")
+	var found_chest := false
+	var found_boost := false
+	var chest_value := 0
+	for item in special_pickups:
+		if str(item.get("type", "")) == "chest":
+			found_chest = true
+			chest_value = int(item.get("value", 0))
+		if str(item.get("type", "")) == "boost":
+			found_boost = true
+	_check("treasure chest spawns with one to five blocks", found_chest and chest_value >= 1 and chest_value <= 5)
+	_check("temporary speed boost can spawn", found_boost)
+	game.call("_clear_pickups")
+	game.call("_spawn_boost")
+	var boost_pickup: Dictionary = game.get("_pickups")[0]
+	player = game.get("_player")
+	player.global_position = boost_pickup["node"].global_position
+	game.call("_collect_for_player")
+	_check("speed boost activates when collected", float(game.get("_player_boost_time")) > 0.0)
+	game.call("_clear_pickups")
+	game.call("_spawn_chest")
+	var chest_pickup: Dictionary = game.get("_pickups")[0]
+	var chest_reward := int(chest_pickup["value"])
+	player.global_position = chest_pickup["node"].global_position
+	game.set("_carried_blocks", 0)
+	game.call("_collect_for_player")
+	_check("opening a chest awards its block contents", int(game.get("_carried_blocks")) == chest_reward)
+	game.call("_clear_pickups")
 
 	house_value = game.get("_player_house")
 	if typeof(house_value) == TYPE_DICTIONARY:
@@ -103,10 +143,16 @@ func _run() -> void:
 	var after_countersteal: Array = game.get("_bots")
 	_check("opponents can steal carried blocks from the player", int(game.get("_carried_blocks")) == 0 and int(after_countersteal[0]["carried"]) >= 3)
 
+	var level_one_bot_speed := float(game.get("_bots")[0]["speed"])
 	game.call("_finish_match")
 	_check("match ends cleanly", not bool(game.get("_match_active")))
 	_check("results overlay is shown", is_instance_valid(game.get("_overlay")))
 	_check("credits are awarded after a result", int(game.get("_credits")) >= 10)
+	_check("winning level one unlocks level two", int(game.get("_unlocked_level")) == 2)
+	game.call("_select_level", 2)
+	_check("level two launches its own match", int(game.get("_current_level")) == 2 and bool(game.get("_match_active")))
+	_check("level two keeps seven rivals", game.get("_bots").size() == 7)
+	_check("level two opponents are tougher than level one", float(game.get("_bots")[0]["speed"]) > level_one_bot_speed)
 
 	print("BUILD.IO QA: %d passed, %d failed" % [passed, failed])
 	game.queue_free()
