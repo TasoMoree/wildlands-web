@@ -27,13 +27,12 @@
 - Player progress is saved locally in the browser on that device. It is not synced between devices.
 - The first launch of the public v1 save namespace migrates player name, outfit and sound preferences, but resets all pre-release test progress, unlocked maps, credits, upgrades and temporary demo boosts.
 - Opening map selection during an active match freezes the timer and gameplay controls until the player resumes or starts another map.
-- The first launch after the public 1.0 save migration resets pre-release test progression and temporary demo-ad boosts to a clean start; player name, outfit and sound settings are preserved.
 
 ## Performance and testing
 
 The Web build uses a lighter scene budget: fewer decorative objects, a lower collectible cap, and no real-time directional shadows. Mobile menus use a bounded, scrollable layout to avoid clipping on smaller screens.
 
-GitHub Actions imports the Godot project, runs headless gameplay QA, exports the Web build and verifies that the game assets are served from GitHub Pages. Automated checks do not replace testing on physical iPhone and Android devices; frame rate and touch feel must still be checked on real hardware.
+GitHub Actions imports both the player-facing project and the separate admin test project, runs headless QA for both, and publishes only the player-facing Web build. The admin test copy is used by CI and is not deployed to the public game site. Automated checks do not replace testing on physical iPhone and Android devices; frame rate and touch feel must still be checked on real hardware.
 
 ## Play
 
