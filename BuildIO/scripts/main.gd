@@ -79,6 +79,11 @@ var _ad_blocks_boost_time := 0.0
 var _ad_speed_boost_time := 0.0
 var _pending_rewarded_boost := ""
 var _matches_since_interstitial := 0
+var _sound_enabled := true
+var _music_player: AudioStreamPlayer
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_stream_cache: Dictionary = {}
+var _sfx_player_cursor := 0
 var _chest_clock := 0.0
 var _boost_clock := 0.0
 var _next_chest_spawn := 22.0
@@ -218,6 +223,7 @@ func _ready() -> void:
 	_build_pickups()
 	_build_camera()
 	_build_ui()
+	_setup_audio()
 	_update_hud()
 	_show_main_menu()
 
@@ -225,6 +231,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		_save_profile()
 		_joystick_direction = Vector2.ZERO
+		if is_instance_valid(_music_player):
+			_music_player.stop()
+		for player in _sfx_players:
+			if is_instance_valid(player):
+				player.stop()
 
 func _process(delta: float) -> void:
 	_clock += delta
@@ -866,9 +877,154 @@ func _add_overlay_button(content: VBoxContainer, button_text: String, action: Ca
 	button.add_theme_stylebox_override("normal", _panel_style(Color("#35a78b"), Color("#d8f0d9")))
 	button.add_theme_stylebox_override("hover", _panel_style(Color("#289c84"), Color("#ffffff")))
 	button.add_theme_stylebox_override("pressed", _panel_style(Color("#1e806f"), Color("#ffffff")))
-	button.pressed.connect(action)
+	button.pressed.connect(func() -> void:
+		_ensure_audio_started()
+		action.call()
+	)
 	content.add_child(button)
 	return button
+
+func _setup_audio() -> void:
+	_music_player = AudioStreamPlayer.new()
+	_music_player.name = "BackgroundMusic"
+	_music_player.volume_db = -9.0
+	add_child(_music_player)
+	for i in range(4):
+		var player := AudioStreamPlayer.new()
+		player.name = "SoundEffectPlayer%d" % i
+		player.volume_db = -10.0
+		add_child(player)
+		_sfx_players.append(player)
+
+func _toggle_sound() -> void:
+	_sound_enabled = not _sound_enabled
+	if not _sound_enabled:
+		if is_instance_valid(_music_player):
+			_music_player.stop()
+		for player in _sfx_players:
+			if is_instance_valid(player):
+				player.stop()
+	else:
+		_ensure_audio_started()
+	_save_profile()
+	_show_main_menu()
+
+func _ensure_audio_started() -> void:
+	if not _sound_enabled or not is_instance_valid(_music_player):
+		return
+	if _music_player.stream == null:
+		_music_player.stream = _make_background_music_stream()
+	if not _music_player.playing:
+		_music_player.play()
+
+func _make_background_music_stream() -> AudioStreamWAV:
+	const sample_rate := 22050
+	const beat_seconds := 60.0 / 90.0
+	var melody := [72, 76, 79, 76, 74, 79, 83, 79, 69, 72, 76, 72, 71, 74, 78, 74]
+	var chords := [
+		[48, 55, 60, 64],
+		[45, 52, 55, 60],
+		[41, 48, 53, 57],
+		[43, 50, 55, 62]
+	]
+	var duration := beat_seconds * float(melody.size())
+	var frame_count := int(sample_rate * duration)
+	var samples := PackedByteArray()
+	samples.resize(frame_count * 2)
+	for frame in range(frame_count):
+		var time := float(frame) / float(sample_rate)
+		var chord_index := mini(int(time / (beat_seconds * 4.0)), chords.size() - 1)
+		var chord: Array = chords[chord_index]
+		var pad := 0.0
+		for note in chord:
+			var frequency := _midi_to_frequency(int(note))
+			pad += sin(TAU * frequency * time) * 0.013
+			pad += sin(TAU * frequency * 2.001 * time) * 0.002
+		var bass_frequency := _midi_to_frequency(int(chord[0]) - 12)
+		var bass := sin(TAU * bass_frequency * time) * 0.018
+		var melody_index := int(time / beat_seconds) % melody.size()
+		var note_age := fposmod(time, beat_seconds)
+		var melody_frequency := _midi_to_frequency(int(melody[melody_index]))
+		var pluck_envelope := exp(-note_age * 5.0) * clampf(note_age / 0.012, 0.0, 1.0)
+		var pluck := sin(TAU * melody_frequency * note_age) * pluck_envelope * 0.045
+		pluck += sin(TAU * melody_frequency * 2.0 * note_age) * pluck_envelope * 0.008
+		var fade := minf(1.0, minf(time / 0.42, (duration - time) / 0.42))
+		var sample_value := clampf((pad + bass + pluck) * fade, -0.85, 0.85)
+		samples.encode_s16(frame * 2, int(round(sample_value * 32767.0)))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = frame_count
+	stream.data = samples
+	return stream
+
+func _midi_to_frequency(note: int) -> float:
+	return 440.0 * pow(2.0, float(note - 69) / 12.0)
+
+func _make_sfx_stream(sfx_name: String) -> AudioStreamWAV:
+	const sample_rate := 22050
+	var duration := 0.28
+	var notes: Array = []
+	match sfx_name:
+		"pickup":
+			duration = 0.24
+			notes = [[76, 0.0, 0.15, 17.0], [83, 0.055, 0.12, 19.0]]
+		"build":
+			duration = 0.16
+			notes = [[60, 0.0, 0.15, 34.0], [67, 0.025, 0.055, 36.0]]
+		"chest":
+			duration = 0.78
+			notes = [[72, 0.0, 0.12, 6.0], [76, 0.12, 0.12, 6.5], [79, 0.24, 0.13, 7.0], [84, 0.36, 0.15, 7.5]]
+		"steal":
+			duration = 0.38
+			notes = [[67, 0.0, 0.15, 10.0], [60, 0.11, 0.12, 13.0]]
+		"boost":
+			duration = 0.40
+			notes = [[79, 0.0, 0.11, 8.0], [86, 0.12, 0.14, 9.0]]
+		"win":
+			duration = 1.05
+			notes = [[72, 0.0, 0.12, 4.2], [76, 0.15, 0.12, 4.2], [79, 0.30, 0.13, 4.2], [84, 0.45, 0.16, 4.5]]
+		_:
+			return null
+	var frame_count := int(sample_rate * duration)
+	var samples := PackedByteArray()
+	samples.resize(frame_count * 2)
+	for frame in range(frame_count):
+		var time := float(frame) / float(sample_rate)
+		var mixed := 0.0
+		for event in notes:
+			var note_age := time - float(event[1])
+			if note_age < 0.0:
+				continue
+			var frequency := _midi_to_frequency(int(event[0]))
+			var envelope := exp(-note_age * float(event[3])) * clampf(note_age / 0.008, 0.0, 1.0)
+			mixed += (sin(TAU * frequency * note_age) + sin(TAU * frequency * 2.0 * note_age) * 0.16) * float(event[2]) * envelope
+		samples.encode_s16(frame * 2, int(round(clampf(mixed, -0.85, 0.85) * 32767.0)))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = sample_rate
+	stream.stereo = false
+	stream.data = samples
+	return stream
+
+func _play_sfx(sfx_name: String) -> void:
+	if not _sound_enabled or _sfx_players.is_empty():
+		return
+	var stream: AudioStreamWAV
+	if _sfx_stream_cache.has(sfx_name):
+		stream = _sfx_stream_cache[sfx_name]
+	else:
+		stream = _make_sfx_stream(sfx_name)
+		if stream == null:
+			return
+		_sfx_stream_cache[sfx_name] = stream
+	var player: AudioStreamPlayer = _sfx_players[_sfx_player_cursor]
+	_sfx_player_cursor = (_sfx_player_cursor + 1) % _sfx_players.size()
+	player.stream = stream
+	player.play()
 
 func _show_main_menu() -> void:
 	_profile_menu_active = false
@@ -884,6 +1040,7 @@ func _show_main_menu() -> void:
 	_add_overlay_button(content, "UPGRADY ZA REBIRTHY", Callable(self, "_show_upgrade_menu"))
 	_add_overlay_button(content, "SHOP", Callable(self, "_show_shop_menu"))
 	_add_overlay_button(content, "BONUSY ZA REKLAMU", Callable(self, "_show_reward_menu"))
+	_add_overlay_button(content, "ZVUK: %s" % ("ZAPNUTO" if _sound_enabled else "VYPNUTO"), Callable(self, "_toggle_sound"))
 
 func _show_shop_menu() -> void:
 	var content := _create_overlay_content("BUILD.IO SHOP", "REBIRTHY: %d\nVyber si balíček. Ceny doplníme až před mobilním vydáním." % _rebirths)
@@ -1216,6 +1373,8 @@ func _finish_match() -> void:
 			player_rank = i + 1
 			break
 	var reward := Rules.reward_for_rank(player_rank)
+	if player_rank == 1:
+		_play_sfx("win")
 	_credits += reward
 	var unlocked_now := false
 	var rebirth_awarded := false
@@ -1394,7 +1553,12 @@ func _collect_for_player() -> void:
 			if item_type == "boost":
 				_player_boost_time = 5.5
 				_toast("ZRYCHLENÍ! +28 % NA 5,5 SEKUND")
+				_play_sfx("boost")
 			else:
+				if item_type == "chest":
+					_play_sfx("chest")
+				else:
+					_play_sfx("pickup")
 				var awarded_value := value * (2 if _ad_blocks_boost_time > 0.0 else 1)
 				_carried_blocks += awarded_value
 				_last_pickup_value = awarded_value
@@ -1439,6 +1603,8 @@ func _update_player_building(delta: float) -> void:
 			_player_build_clock -= build_interval
 			_add_house_block(_player_house)
 			_carried_blocks -= 1
+			if int(_player_house.get("count", 0)) % 3 == 0:
+				_play_sfx("build")
 	else:
 		_player_build_clock = 0.0
 
@@ -1559,6 +1725,7 @@ func _on_steal_pressed() -> void:
 	_carried_blocks += amount
 	_steal_cooldown = 1.6
 	_toast("UKRADL JSI %d KOSTKY OD %s!" % [amount, str(bot["node"].name)])
+	_play_sfx("steal")
 	_update_hud()
 
 func _move_bot(node: Node3D, direction: Vector3, speed: float, delta: float) -> void:
@@ -1661,6 +1828,7 @@ func _save_profile() -> void:
 	file.set_value("profile", "matches_since_interstitial", _matches_since_interstitial)
 	file.set_value("profile", "ad_blocks_boost_time", _ad_blocks_boost_time)
 	file.set_value("profile", "ad_speed_boost_time", _ad_speed_boost_time)
+	file.set_value("profile", "sound_enabled", _sound_enabled)
 	file.set_value("profile", "upgrade_speed", _upgrade_level("speed"))
 	file.set_value("profile", "upgrade_build", _upgrade_level("build"))
 	file.set_value("profile", "upgrade_magnet", _upgrade_level("magnet"))
@@ -1679,6 +1847,7 @@ func _load_profile() -> void:
 		_matches_since_interstitial = clampi(int(file.get_value("profile", "matches_since_interstitial", 0)), 0, MATCHES_PER_INTERSTITIAL)
 		_ad_blocks_boost_time = maxf(0.0, float(file.get_value("profile", "ad_blocks_boost_time", 0.0)))
 		_ad_speed_boost_time = maxf(0.0, float(file.get_value("profile", "ad_speed_boost_time", 0.0)))
+		_sound_enabled = bool(file.get_value("profile", "sound_enabled", true))
 		_upgrade_levels = {
 			"speed":clampi(int(file.get_value("profile", "upgrade_speed", 0)), 0, 5),
 			"build":clampi(int(file.get_value("profile", "upgrade_build", 0)), 0, 4),
@@ -1705,6 +1874,7 @@ func _load_profile() -> void:
 		_matches_since_interstitial = 0
 		_ad_blocks_boost_time = 0.0
 		_ad_speed_boost_time = 0.0
+		_sound_enabled = true
 		_wins_toward_rebirth.clear()
 		_upgrade_levels = {"speed":0, "build":0, "magnet":0}
 

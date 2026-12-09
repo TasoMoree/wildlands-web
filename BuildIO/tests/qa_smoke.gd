@@ -43,6 +43,17 @@ func _run() -> void:
 	_check("main 3D scene instantiates", game is Node3D)
 	_check("main menu is shown on launch", is_instance_valid(game.get("_overlay")))
 	_check("profile has a default player name", str(game.get("_player_name")) == "HRÁČ")
+	_check("background music player is initialized", is_instance_valid(game.get("_music_player")))
+	_check("four sound-effect voices are ready", game.get("_sfx_players").size() == 4)
+	game.call("_ensure_audio_started")
+	var music_stream := game.get("_music_player").stream as AudioStreamWAV
+	_check("soft background track is a looping WAV stream", music_stream != null and music_stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and music_stream.data.size() > 0)
+	game.call("_play_sfx", "pickup")
+	_check("pickup sound effect is generated and cached", game.get("_sfx_stream_cache").has("pickup"))
+	game.call("_toggle_sound")
+	_check("sound toggle disables and stops background music", not bool(game.get("_sound_enabled")) and not bool(game.get("_music_player").playing))
+	game.call("_toggle_sound")
+	_check("sound toggle turns audio back on", bool(game.get("_sound_enabled")) and bool(game.get("_music_player").playing))
 	game.call("_show_profile_menu")
 	_check("profile menu has a name input", is_instance_valid(game.get("_profile_name_input")))
 	game.get("_profile_name_input").text = "DRAFT BUILDER"
