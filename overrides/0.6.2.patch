@@ -125,7 +125,7 @@
 +			animal["direction"] = away
 +			animal["attack_left"] = maxf(1.5, float(animal.get("attack_left", 0.0)))
 +		wildlife[i] = animal
- 
++
  func _update_dog(delta: float) -> void:
  	if not bool(save_data.get("dog_unlocked", false)):
  		return
